@@ -126,7 +126,9 @@ void fill_weights_from_basis(std::size_t n_nbrs,
                              const std::vector<double> &basis,
                              std::vector<double> &weights);
 
-[[noreturn]] void stop_local_weights_computation(int status, int neighborhood);
+[[noreturn]] void
+stop_local_weights_computation(LocalWeightsComputationStatus status,
+                               int neighborhood);
 
 int select_local_basis_columns(const std::vector<double> &values, int n_values,
                                int n_nbrs, int n_features,
@@ -148,15 +150,15 @@ void make_row_major_copy(const double *x_data, std::size_t n_obs,
                          std::size_t n_features,
                          std::vector<double> &row_major);
 
-int compute_local_weights_svd_workspace(const double *x_data, std::size_t n_obs,
-                                        SvdLocalWeightsWorkspace &workspace,
-                                        int &rank, int &computation_status);
+int compute_local_weights_svd_workspace(
+    const double *x_data, std::size_t n_obs,
+    SvdLocalWeightsWorkspace &workspace, int &rank,
+    LocalWeightsComputationStatus &computation_status);
 
-int compute_local_weights_gram_workspace(const double *x_data,
-                                         std::size_t n_obs,
-                                         GramLocalWeightsWorkspace &workspace,
-                                         const std::vector<double> *row_major,
-                                         int &rank, int &computation_status);
+int compute_local_weights_gram_workspace(
+    const double *x_data, std::size_t n_obs,
+    GramLocalWeightsWorkspace &workspace, const std::vector<double> *row_major,
+    int &rank, LocalWeightsComputationStatus &computation_status);
 
 std::size_t checked_size_add(std::size_t lhs, std::size_t rhs,
                              const char *message);
@@ -192,9 +194,7 @@ private:
   void append_triangular_prechecked(const std::vector<int> &neighbor_indices,
                                     const std::vector<double> &weights);
 
-  void expand_canonical_to_full(std::vector<double> &row_sums,
-                                std::vector<int> &row_seen,
-                                std::vector<int> &touched_rows);
+  void expand_canonical_to_full();
 };
 
 #endif

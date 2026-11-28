@@ -348,7 +348,9 @@ void fill_weights_from_basis(std::size_t n_nbrs,
     weights[i + i * n_nbrs] += 1.0;
   }
 }
-[[noreturn]] void stop_local_weights_computation(int status, int neighborhood) {
+[[noreturn]] void
+stop_local_weights_computation(LocalWeightsComputationStatus status,
+                               int neighborhood) {
   if (status == LOCAL_WEIGHTS_COMPUTATION_NONFINITE) {
     cpp11::stop("LTSA encountered non-finite neighborhood arithmetic during "
                 "centering, scaling, or basis cleanup at neighborhood %d",
@@ -391,9 +393,10 @@ int select_local_basis_columns(const std::vector<double> &values, int n_values,
   return rank;
 }
 
-int compute_local_weights_svd_workspace(const double *x_data, std::size_t n_obs,
-                                        SvdLocalWeightsWorkspace &workspace,
-                                        int &rank, int &computation_status) {
+int compute_local_weights_svd_workspace(
+    const double *x_data, std::size_t n_obs,
+    SvdLocalWeightsWorkspace &workspace, int &rank,
+    LocalWeightsComputationStatus &computation_status) {
   rank = 0;
   computation_status = LOCAL_WEIGHTS_COMPUTATION_OK;
 
@@ -438,11 +441,10 @@ int compute_local_weights_svd_workspace(const double *x_data, std::size_t n_obs,
   return 0;
 }
 
-int compute_local_weights_gram_workspace(const double *x_data,
-                                         std::size_t n_obs,
-                                         GramLocalWeightsWorkspace &workspace,
-                                         const std::vector<double> *row_major,
-                                         int &rank, int &computation_status) {
+int compute_local_weights_gram_workspace(
+    const double *x_data, std::size_t n_obs,
+    GramLocalWeightsWorkspace &workspace, const std::vector<double> *row_major,
+    int &rank, LocalWeightsComputationStatus &computation_status) {
   rank = 0;
   computation_status = LOCAL_WEIGHTS_COMPUTATION_OK;
   bool centered_ok = false;

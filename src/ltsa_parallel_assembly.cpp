@@ -7,10 +7,11 @@ struct ParallelLocalWeightsWorkspace {
                                 int ndim, bool use_svd, bool use_row_major)
       : route_svd(use_svd) {
     if (use_svd) {
-      svd.reset(new SvdLocalWeightsWorkspace(n_nbrs, n_features, ndim));
+      svd =
+          std::make_unique<SvdLocalWeightsWorkspace>(n_nbrs, n_features, ndim);
     } else {
-      gram.reset(new GramLocalWeightsWorkspace(n_nbrs, n_features, ndim,
-                                               use_row_major));
+      gram = std::make_unique<GramLocalWeightsWorkspace>(n_nbrs, n_features,
+                                                         ndim, use_row_major);
     }
   }
 
@@ -33,7 +34,8 @@ struct ParallelWorkerDiagnostics {
   int failed_step = 0;
   int failed_info = 0;
   int failed_obs = -1;
-  int computation_status = LOCAL_WEIGHTS_COMPUTATION_OK;
+  LocalWeightsComputationStatus computation_status =
+      LOCAL_WEIGHTS_COMPUTATION_OK;
 };
 
 struct TriangularSlotPlan {

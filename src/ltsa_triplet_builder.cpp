@@ -83,13 +83,7 @@ SparseComponents TripletAssemblyBuilder::finalize_sparse_components() {
           "serial LTSA sparse column pointers"),
       0);
 
-  std::vector<double> row_sums(
-      checked_vector_size<double>(n_obs_, "serial LTSA row sums"), 0.0);
-  std::vector<int> row_seen(
-      checked_vector_size<int>(n_obs_, "serial LTSA row markers"), -1);
-  std::vector<int> touched_rows;
-
-  expand_canonical_to_full(row_sums, row_seen, touched_rows);
+  expand_canonical_to_full();
 
   for (std::size_t col = 0; col < n_obs_; col++) {
     if (col % 64 == 0) {
@@ -135,9 +129,13 @@ void TripletAssemblyBuilder::append_triangular_prechecked(
   }
 }
 
-void TripletAssemblyBuilder::expand_canonical_to_full(
-    std::vector<double> &row_sums, std::vector<int> &row_seen,
-    std::vector<int> &touched_rows) {
+void TripletAssemblyBuilder::expand_canonical_to_full() {
+  std::vector<double> row_sums(
+      checked_vector_size<double>(n_obs_, "serial LTSA row sums"), 0.0);
+  std::vector<int> row_seen(
+      checked_vector_size<int>(n_obs_, "serial LTSA row markers"), -1);
+  std::vector<int> touched_rows;
+
   for (std::size_t col = 0; col < n_obs_; col++) {
     if (col % 64 == 0) {
       cpp11::check_user_interrupt();

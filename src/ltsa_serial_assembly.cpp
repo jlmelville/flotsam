@@ -39,8 +39,8 @@ assemble_local_weights(const cpp11::doubles_matrix<> &x,
   std::unique_ptr<SvdLocalWeightsWorkspace> svd_workspace;
   std::unique_ptr<GramLocalWeightsWorkspace> gram_workspace;
   if (use_svd_workspace) {
-    svd_workspace.reset(new SvdLocalWeightsWorkspace(
-        n_neighbors, static_cast<std::size_t>(x.ncol()), ndim));
+    svd_workspace = std::make_unique<SvdLocalWeightsWorkspace>(
+        n_neighbors, static_cast<std::size_t>(x.ncol()), ndim);
   } else {
     if (row_major_copy_within_limit(n_obs, static_cast<std::size_t>(x.ncol()),
                                     ROW_MAJOR_COPY_LIMIT_BYTES)) {
@@ -54,9 +54,9 @@ assemble_local_weights(const cpp11::doubles_matrix<> &x,
         row_major_x.clear();
       }
     }
-    gram_workspace.reset(new GramLocalWeightsWorkspace(
+    gram_workspace = std::make_unique<GramLocalWeightsWorkspace>(
         n_neighbors, static_cast<std::size_t>(x.ncol()), ndim,
-        use_row_major_gram));
+        use_row_major_gram);
   }
 
   for (std::size_t obs = 0; obs < n_obs; obs++) {
@@ -65,7 +65,8 @@ assemble_local_weights(const cpp11::doubles_matrix<> &x,
     }
     const std::size_t offset = obs * n_neighbors;
     int rank = 0;
-    int computation_status = LOCAL_WEIGHTS_COMPUTATION_OK;
+    LocalWeightsComputationStatus computation_status =
+        LOCAL_WEIGHTS_COMPUTATION_OK;
     int info = 0;
     std::vector<int> *neighbor_indices = nullptr;
     std::vector<double> *weights = nullptr;
