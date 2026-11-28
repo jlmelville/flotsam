@@ -28,17 +28,17 @@ assemble_alignment_matrix <- function(
     assemble_local_weights_parallel(
       X,
       transposed_neighbor_indices,
-      k,
-      ndim,
-      n_assembly_threads
+      n_neighbors = k,
+      ndim = ndim,
+      requested_threads = n_assembly_threads
     )
   }
   components <- merge_named_lists(
     components,
     compute_effective_components_cpp(
       transposed_neighbor_indices,
-      as.integer(n),
-      as.integer(k)
+      n_obs = as.integer(n),
+      n_neighbors = as.integer(k)
     )
   )
   log_assembly_diagnostics(components, verbose)

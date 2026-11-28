@@ -1,6 +1,7 @@
 #include "ltsa_parallel_reduce.h"
 
 #include <cstddef>
+#include <exception>
 #include <iostream>
 #include <vector>
 
@@ -54,7 +55,7 @@ bool reduction_matches(std::size_t n_threads) {
 
 } // namespace
 
-int main() {
+int main() try {
   const std::size_t thread_counts[] = {1, 2, 3, 4, 8};
   for (std::size_t repetition = 0; repetition < 200; repetition++) {
     for (const std::size_t n_threads : thread_counts) {
@@ -66,4 +67,7 @@ int main() {
     }
   }
   return 0;
+} catch (const std::exception &error) {
+  std::cerr << "parallel reduction test failed: " << error.what() << '\n';
+  return 1;
 }

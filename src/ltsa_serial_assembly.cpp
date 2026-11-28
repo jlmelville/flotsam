@@ -20,14 +20,12 @@ assemble_local_weights(const cpp11::doubles_matrix<> &x,
     cpp11::stop("X must contain at least one column");
   }
 
-  const auto max_int =
-      static_cast<std::size_t>(std::numeric_limits<int>::max());
-  if (n_obs >= max_int) {
+  if (n_obs >= CSC_INT_MAX) {
     cpp11::stop("Too many observations for a dgCMatrix");
   }
 
   TripletAssemblyBuilder builder(transposed_neighbor_indices, n_neighbors,
-                                 n_obs, max_int);
+                                 n_obs);
 
   int rank_deficient_count = 0;
   int min_local_rank = ndim;
@@ -42,8 +40,7 @@ assemble_local_weights(const cpp11::doubles_matrix<> &x,
     svd_workspace = std::make_unique<SvdLocalWeightsWorkspace>(
         n_neighbors, static_cast<std::size_t>(x.ncol()), ndim);
   } else {
-    if (row_major_copy_within_limit(n_obs, static_cast<std::size_t>(x.ncol()),
-                                    ROW_MAJOR_COPY_LIMIT_BYTES)) {
+    if (row_major_copy_within_limit(x)) {
       try {
         make_row_major_copy(x_data, n_obs, static_cast<std::size_t>(x.ncol()),
                             row_major_x);
@@ -75,14 +72,14 @@ assemble_local_weights(const cpp11::doubles_matrix<> &x,
       neighbor_indices = &svd_workspace->neighbor_indices;
       weights = &svd_workspace->weights;
       fill_flat_neighbors_zero_based(transposed_neighbor_indices, offset,
-                                     n_neighbors, *neighbor_indices);
+                                     *neighbor_indices);
       info = compute_local_weights_svd_workspace(x_data, n_obs, *svd_workspace,
                                                  rank, computation_status);
     } else {
       neighbor_indices = &gram_workspace->neighbor_indices;
       weights = &gram_workspace->weights;
       fill_flat_neighbors_zero_based(transposed_neighbor_indices, offset,
-                                     n_neighbors, *neighbor_indices);
+                                     *neighbor_indices);
       info = compute_local_weights_gram_workspace(
           x_data, n_obs, *gram_workspace,
           use_row_major_gram ? &row_major_x : nullptr, rank,

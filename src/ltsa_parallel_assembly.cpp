@@ -44,14 +44,6 @@ struct TriangularSlotPlan {
   std::vector<std::size_t> slot_offsets;
 };
 
-void fill_flat_neighbors_zero_based_ptr(const int *value_ptr,
-                                        std::size_t offset, std::size_t n_nbrs,
-                                        std::vector<int> &out) {
-  for (std::size_t local = 0; local < n_nbrs; local++) {
-    out[local] = value_ptr[offset + local] - 1;
-  }
-}
-
 int compute_parallel_local_weights(const double *x_data, std::size_t n_obs,
                                    ParallelLocalWeightsWorkspace &workspace,
                                    const std::vector<double> *row_major,
@@ -186,8 +178,7 @@ struct ParallelTriangularFillWorker {
 
     for (std::size_t obs = begin; obs < end; obs++) {
       const std::size_t offset = obs * n_nbrs;
-      fill_flat_neighbors_zero_based_ptr(value_ptr, offset, n_nbrs,
-                                         neighbor_indices);
+      fill_flat_neighbors_zero_based(value_ptr, offset, neighbor_indices);
       int local_rank = 0;
       if (compute_parallel_local_weights(x_data, n_obs, workspace, row_major,
                                          ndim, worker_diagnostics, obs,
@@ -289,9 +280,9 @@ void expand_canonical_columns_to_full(
   }
 }
 
-SparseComponents
-finalize_compact_columns(const std::vector<std::vector<CompactEntry>> &columns,
-                         std::size_t n_obs, std::size_t max_int) {
+SparseComponents finalize_compact_columns(
+    const std::vector<std::vector<CompactEntry>> &columns) {
+  const std::size_t n_obs = columns.size();
   SparseComponents out;
   out.p.resize(
       checked_vector_size<int>(
@@ -325,7 +316,7 @@ finalize_compact_columns(const std::vector<std::vector<CompactEntry>> &columns,
     for (const int row : touched_rows) {
       const double value = row_sums[row];
       if (value != 0.0) {
-        checked_append_output(row, value, out.i, out.x, max_int);
+        checked_append_output(out, {row, value});
       }
     }
     out.p[col + 1] = static_cast<int>(out.i.size());
@@ -336,8 +327,8 @@ finalize_compact_columns(const std::vector<std::vector<CompactEntry>> &columns,
 
 SparseComponents finalize_triangular_two_pass_raw(
     const TriangularSlotPlan &plan, const std::vector<int> &raw_rows,
-    const std::vector<double> &raw_values, std::size_t n_obs,
-    std::size_t n_threads, std::size_t max_int) {
+    const std::vector<double> &raw_values, std::size_t n_threads) {
+  const std::size_t n_obs = plan.column_counts.size();
   std::vector<std::vector<CompactEntry>> triangular_columns =
       reduce_raw_columns_parallel(plan.column_starts, plan.column_counts,
                                   raw_rows, raw_values, n_obs, n_threads);
@@ -347,7 +338,7 @@ SparseComponents finalize_triangular_two_pass_raw(
           n_obs, "parallel LTSA full column containers"));
   expand_canonical_columns_to_full(triangular_columns, full_columns);
 
-  return finalize_compact_columns(full_columns, n_obs, max_int);
+  return finalize_compact_columns(full_columns);
 }
 
 ParallelWorkerDiagnostics combine_worker_diagnostics(
@@ -406,9 +397,7 @@ void stop_on_parallel_worker_failure(
     cpp11::stop("X must contain at least one column");
   }
 
-  const auto max_int =
-      static_cast<std::size_t>(std::numeric_limits<int>::max());
-  if (n_obs >= max_int) {
+  if (n_obs >= CSC_INT_MAX) {
     cpp11::stop("Too many observations for a dgCMatrix");
   }
 
@@ -427,8 +416,7 @@ void stop_on_parallel_worker_failure(
   std::vector<double> row_major_x;
   const std::vector<double> *row_major_ptr = nullptr;
   if (!use_svd_route) {
-    if (row_major_copy_within_limit(n_obs, static_cast<std::size_t>(x.ncol()),
-                                    ROW_MAJOR_COPY_LIMIT_BYTES)) {
+    if (row_major_copy_within_limit(x)) {
       try {
         make_row_major_copy(x_data, n_obs, static_cast<std::size_t>(x.ncol()),
                             row_major_x);
@@ -477,7 +465,7 @@ void stop_on_parallel_worker_failure(
   stop_on_parallel_worker_failure(worker_diagnostics);
 
   SparseComponents components = finalize_triangular_two_pass_raw(
-      slot_plan, raw_rows, raw_values, n_obs, requested_thread_count, max_int);
+      slot_plan, raw_rows, raw_values, requested_thread_count);
   ParallelWorkerDiagnostics diagnostics =
       combine_worker_diagnostics(worker_diagnostics, ndim);
 

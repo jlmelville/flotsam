@@ -19,15 +19,14 @@ int checked_zero_based_neighbor_index(int idx, std::size_t n_obs) {
   return idx - 1;
 }
 
-void checked_append_output(int row, double value, std::vector<int> &out_i,
-                           std::vector<double> &out_x, std::size_t max_int) {
-  const std::size_t max_slots =
-      std::min(max_int, std::min(out_i.max_size(), out_x.max_size()));
-  if (out_i.size() >= max_slots) {
+void checked_append_output(SparseComponents &out, CompactEntry entry) {
+  const auto max_slots =
+      std::min({CSC_INT_MAX, out.i.max_size(), out.x.max_size()});
+  if (out.i.size() >= max_slots) {
     cpp11::stop("Too many non-zero slots for a dgCMatrix");
   }
-  out_i.push_back(row);
-  out_x.push_back(value);
+  out.i.push_back(entry.row);
+  out.x.push_back(entry.value);
 }
 
 void checked_ndim(int ndim) {

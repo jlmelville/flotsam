@@ -25,13 +25,12 @@ struct SparseComponents {
   std::vector<double> x;
 };
 
-enum LocalWeightsComputationStatus {
+enum LocalWeightsComputationStatus : unsigned char {
   LOCAL_WEIGHTS_COMPUTATION_OK = 0,
   LOCAL_WEIGHTS_COMPUTATION_NONFINITE = 1
 };
 
-constexpr std::size_t ROW_MAJOR_COPY_LIMIT_BYTES =
-    static_cast<std::size_t>(256) * 1024 * 1024;
+constexpr std::size_t CSC_INT_MAX = std::numeric_limits<int>::max();
 
 template <typename T>
 std::size_t checked_vector_size(std::size_t count, const char *name) {
@@ -71,6 +70,9 @@ struct SvdLocalWeightsWorkspace {
   std::vector<double> work;
   std::vector<int> iwork;
   std::vector<double> weights;
+
+private:
+  int query_dgesdd_workspace();
 };
 
 struct GramLocalWeightsWorkspace {
@@ -97,16 +99,19 @@ std::size_t checked_triplet_count(std::size_t n_obs, std::size_t n_nbrs,
 
 int checked_zero_based_neighbor_index(int idx, std::size_t n_obs);
 
-void checked_append_output(int row, double value, std::vector<int> &out_i,
-                           std::vector<double> &out_x, std::size_t max_int);
+void checked_append_output(SparseComponents &out, CompactEntry entry);
 
 void checked_ndim(int ndim);
 
 int checked_lapack_dim(std::size_t value, const char *name);
 
-void fill_flat_neighbors_zero_based(
-    const cpp11::integers &transposed_neighbor_indices, std::size_t offset,
-    std::size_t n_nbrs, std::vector<int> &out);
+template <typename Indices>
+void fill_flat_neighbors_zero_based(const Indices &indices, std::size_t offset,
+                                    std::vector<int> &out) {
+  for (std::size_t local = 0; local < out.size(); local++) {
+    out[local] = indices[offset + local] - 1;
+  }
+}
 
 bool fill_centered_neighborhood_column_major(
     const double *x_data, std::size_t n_obs,
@@ -130,21 +135,10 @@ void fill_weights_from_basis(std::size_t n_nbrs,
 stop_local_weights_computation(LocalWeightsComputationStatus status,
                                int neighborhood);
 
-int select_local_basis_columns(const std::vector<double> &values, int n_values,
-                               int n_nbrs, int n_features,
-                               int requested_basis_size, bool values_ascending,
-                               std::vector<int> &basis_columns);
-
 int query_dsyev_workspace(int n, std::vector<double> &gram,
                           std::vector<double> &values);
 
-int query_dgesdd_workspace(int n_nbrs, int n_features, int min_dim,
-                           std::vector<double> &a, std::vector<double> &d,
-                           std::vector<double> &u, std::vector<double> &vt,
-                           std::vector<int> &iwork);
-
-bool row_major_copy_within_limit(std::size_t n_obs, std::size_t n_features,
-                                 std::size_t max_bytes);
+bool row_major_copy_within_limit(const cpp11::doubles_matrix<> &x);
 
 void make_row_major_copy(const double *x_data, std::size_t n_obs,
                          std::size_t n_features,
@@ -174,8 +168,7 @@ std::size_t triangular_pair_offset(std::size_t local_col,
 class TripletAssemblyBuilder {
 public:
   TripletAssemblyBuilder(const cpp11::integers &transposed_neighbor_indices,
-                         std::size_t n_neighbors, std::size_t n_obs,
-                         std::size_t max_int);
+                         std::size_t n_neighbors, std::size_t n_obs);
 
   void append_prechecked_neighborhood(const std::vector<int> &neighbor_indices,
                                       const std::vector<double> &weights);
@@ -185,7 +178,6 @@ public:
 private:
   std::size_t n_obs_;
   std::size_t n_neighbors_;
-  std::size_t max_int_;
   std::size_t n_appended_ = 0;
   bool finalized_ = false;
   std::vector<std::vector<CompactEntry>> canonical_columns_;

@@ -20,10 +20,7 @@ int query_dsyev_workspace(int n, std::vector<double> &gram,
   return std::max(1, static_cast<int>(work_query));
 }
 
-int query_dgesdd_workspace(int n_nbrs, int n_features, int min_dim,
-                           std::vector<double> &a, std::vector<double> &d,
-                           std::vector<double> &u, std::vector<double> &vt,
-                           std::vector<int> &iwork) {
+int SvdLocalWeightsWorkspace::query_dgesdd_workspace() {
   char jobz = 'S';
   int m = n_nbrs;
   int n = n_features;
@@ -77,8 +74,7 @@ SvdLocalWeightsWorkspace::SvdLocalWeightsWorkspace(std::size_t n_nbrs,
       checked_vector_size<int>(static_cast<std::size_t>(requested_basis_size),
                                "LTSA retained local basis"));
   work.resize(checked_vector_size<double>(
-      static_cast<std::size_t>(query_dgesdd_workspace(
-          this->n_nbrs, this->n_features, min_dim, a, d, u, vt, iwork)),
+      static_cast<std::size_t>(query_dgesdd_workspace()),
       "LTSA dgesdd workspace"));
 }
 
@@ -111,15 +107,6 @@ GramLocalWeightsWorkspace::GramLocalWeightsWorkspace(std::size_t n_nbrs,
       static_cast<std::size_t>(
           query_dsyev_workspace(this->n_nbrs, gram, values)),
       "LTSA dsyev workspace"));
-}
-
-void fill_flat_neighbors_zero_based(
-    const cpp11::integers &transposed_neighbor_indices, std::size_t offset,
-    std::size_t n_nbrs, std::vector<int> &out) {
-  out.resize(checked_vector_size<int>(n_nbrs, "LTSA neighborhood indices"));
-  for (std::size_t local = 0; local < n_nbrs; local++) {
-    out[local] = transposed_neighbor_indices[offset + local] - 1;
-  }
 }
 
 namespace {
@@ -199,16 +186,9 @@ bool fill_centered_neighborhood_column_major(
   return scale_centered_neighborhood(centered);
 }
 
-bool row_major_copy_within_limit(std::size_t n_obs, std::size_t n_features,
-                                 std::size_t max_bytes) {
-  const std::size_t max_values =
-      std::numeric_limits<std::size_t>::max() / sizeof(double);
-  if (n_obs != 0 && n_features > max_values / n_obs) {
-    return false;
-  }
-
-  const std::size_t n_values = n_obs * n_features;
-  return n_values * sizeof(double) <= max_bytes;
+bool row_major_copy_within_limit(const cpp11::doubles_matrix<> &x) {
+  constexpr R_xlen_t max_elements = (256ULL * 1024 * 1024) / sizeof(double);
+  return x.size() <= max_elements;
 }
 
 void make_row_major_copy(const double *x_data, std::size_t n_obs,
@@ -360,33 +340,36 @@ stop_local_weights_computation(LocalWeightsComputationStatus status,
               neighborhood);
 }
 
-int select_local_basis_columns(const std::vector<double> &values, int n_values,
-                               int n_nbrs, int n_features,
-                               int requested_basis_size, bool values_ascending,
-                               std::vector<int> &basis_columns) {
+template <typename Workspace>
+int select_local_basis_columns(Workspace &workspace,
+                               const std::vector<double> &values,
+                               bool values_ascending) {
   double max_value = 0.0;
-  for (int i = 0; i < n_values; i++) {
-    max_value = std::max(max_value, values[i]);
+  for (double value : values) {
+    max_value = std::max(max_value, value);
   }
 
-  const double tol =
-      max_value <= 0.0 ? 0.0
-                       : static_cast<double>(std::max(n_nbrs, n_features)) *
-                             max_value * std::numeric_limits<double>::epsilon();
+  const int max_dim = std::max(workspace.n_nbrs, workspace.n_features);
+  const double tol = max_value <= 0.0
+                         ? 0.0
+                         : static_cast<double>(max_dim) * max_value *
+                               std::numeric_limits<double>::epsilon();
 
   int rank = 0;
   if (max_value > 0.0) {
-    for (int i = 0; i < n_values; i++) {
-      rank += values[i] > tol;
+    for (double value : values) {
+      rank += value > tol;
     }
   }
 
-  basis_columns.clear();
-  const int n_keep_candidates = std::min(requested_basis_size, n_values);
+  workspace.basis_columns.clear();
+  const int n_values = static_cast<int>(values.size());
+  const int n_keep_candidates =
+      std::min(workspace.requested_basis_size, n_values);
   for (int col = 0; col < n_keep_candidates; col++) {
     const int basis_col = values_ascending ? n_values - 1 - col : col;
     if (values[basis_col] > tol) {
-      basis_columns.push_back(basis_col);
+      workspace.basis_columns.push_back(basis_col);
     }
   }
 
@@ -425,9 +408,7 @@ int compute_local_weights_svd_workspace(
     return info;
   }
 
-  rank = select_local_basis_columns(
-      workspace.d, workspace.min_dim, workspace.n_nbrs, workspace.n_features,
-      workspace.requested_basis_size, false, workspace.basis_columns);
+  rank = select_local_basis_columns(workspace, workspace.d, false);
   const int dropped = clean_local_basis(workspace.n_nbrs_size,
                                         workspace.basis_columns, workspace.u);
   if (dropped < 0) {
@@ -483,10 +464,7 @@ int compute_local_weights_gram_workspace(
     return info;
   }
 
-  rank = select_local_basis_columns(workspace.values, workspace.n_nbrs,
-                                    workspace.n_nbrs, workspace.n_features,
-                                    workspace.requested_basis_size, true,
-                                    workspace.basis_columns);
+  rank = select_local_basis_columns(workspace, workspace.values, true);
   const int dropped = clean_local_basis(
       workspace.n_nbrs_size, workspace.basis_columns, workspace.gram);
   if (dropped < 0) {

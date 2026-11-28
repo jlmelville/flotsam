@@ -2,8 +2,8 @@
 
 TripletAssemblyBuilder::TripletAssemblyBuilder(
     const cpp11::integers &transposed_neighbor_indices, std::size_t n_neighbors,
-    std::size_t n_obs, std::size_t max_int)
-    : n_obs_(n_obs), n_neighbors_(n_neighbors), max_int_(max_int),
+    std::size_t n_obs)
+    : n_obs_(n_obs), n_neighbors_(n_neighbors),
       canonical_columns_(checked_vector_size<std::vector<CompactEntry>>(
           n_obs, "serial LTSA canonical column containers")),
       full_columns_(checked_vector_size<std::vector<CompactEntry>>(
@@ -99,7 +99,7 @@ SparseComponents TripletAssemblyBuilder::finalize_sparse_components() {
               });
     for (const auto &entry : entries) {
       if (entry.value != 0.0) {
-        checked_append_output(entry.row, entry.value, out.i, out.x, max_int_);
+        checked_append_output(out, entry);
       }
     }
     out.p[col + 1] = static_cast<int>(out.i.size());
