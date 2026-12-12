@@ -15,12 +15,39 @@
 #' individual coordinates may not be identifiable. With `output = "result"`,
 #' set `spectral_dim` above `ndim` to retain more modes from the same operator
 #' for subspace-based inspection. Increasing `ndim` instead changes the local
-#' tangent dimension and rebuilds the operator. A positive
-#' `assembly$rank_deficient_count` and
-#' its `assembly$min_local_rank` suggest reconsidering the neighborhoods or
-#' input. If `assembly$component_count` exceeds one, use
+#' tangent dimension and rebuilds the operator.
+#'
+#' A positive `assembly$rank_deficient_count` means some neighborhoods
+#' support fewer than `ndim` directions. `assembly$min_local_rank` reports
+#' the smallest retained rank, capped at `ndim`. When the feature count
+#' exceeds `n_neighbors`, local PCA uses a Gram matrix. Its eigenvalues
+#' are squared singular values, so weak directions that a direct SVD
+#' resolves can fall below the numerical rank threshold.
+#' If `assembly$component_count` exceeds one, use
 #' `assembly$component_sizes` and `assembly$component_membership` to reconnect
 #' the effective-neighborhood graph or analyze its components separately.
+#'
+#' @section Checking a fit:
+#' With `output = "embedding"`, a warning returns coordinates and an invalid
+#' solve stops. With `output = "result"`, check `eigen$status` before using
+#' the coordinates. An `"invalid"` result includes them for inspection only.
+#'
+#' A small residual measures the accuracy of a selected eigenpair. An
+#' iterative solve can still miss a lower mode. When the projected span
+#' retains its full rank or contains a near-zero mode, `ltsa()` can check
+#' up to `eig_k` input columns for a lower-energy direction outside the
+#' fitted span. Finding one invalidates that block. This limited check can
+#' miss other directions. Compare a stricter solve on the same graph or
+#' use `eig_method = "eig"` on small inputs.
+#'
+#' `eigen$diagnostics$scaled_boundary_gap` is the difference between the
+#' first excluded and last selected Ritz values, divided by the larger of
+#' one and the estimated largest eigenvalue. `scaled_spare_residual` measures
+#' the residual of that excluded direction on the same scale. Both are
+#' `NA` when there is no spare direction. If its residual exceeds
+#' `resid_tol`, the gap is `NA` and the diagnostics warn about that boundary.
+#' A small gap can make individual coordinates unstable even when the
+#' embedding is useful. Inspect additional modes with `spectral_dim`.
 #'
 #' @section Normalized LTSA:
 #' Let `D = diag(B)`. With `normalize = TRUE`, the eigensolve is performed on
@@ -28,7 +55,10 @@
 #' `D^(-1/2)`. This solves the generalized eigenproblem `B v = lambda D v`.
 #' With `output = "B"`, this normalized operator is returned directly and
 #' eigenanalysis is skipped. The optional `B` in a detailed result remains the
-#' raw, unnormalized alignment matrix.
+#' raw, unnormalized alignment matrix. Normalization requires a positive
+#' diagonal weight for each observation. An observation can have zero
+#' weight if it is absent from all local fits or if every fit containing
+#' it reproduces its unit vector exactly.
 #'
 #' Normalized LTSA is a distinct estimator with `D`-weighted orthogonality and
 #' centering constraints. It is not a graph-cut estimator or merely a
@@ -86,6 +116,11 @@
 #'   * A square sparse adjacency matrix from the Matrix package, with the same
 #'     number of neighbors in every row. See "Precomputed neighbor input" for
 #'     the format.
+#'
+#'   Both searches center the columns in double precision and apply a
+#'   common scale for extreme ranges before single-precision distance
+#'   calculations. Even exhaustive search can round nearly tied distances
+#'   together. Assembly uses the original data.
 #' @param eig_method How to carry out the final eigendecomposition. Possible
 #'   values are:
 #'    * `"auto"` Use dense [base::eigen()] when `n <= dense_n` or
@@ -94,9 +129,9 @@
 #'    * `"rspectra"` Always use [RSpectra::eigs_sym()]. This method can
 #'      report hard backend convergence failures through RSpectra's `nconv`
 #'      metadata.
-#'    * `"irlba"` Always use [irlba::irlba()] and post-hoc residual
-#'      diagnostics.
-#'    * `"svdr"` Always use [irlba::svdr()] and post-hoc residual diagnostics.
+#'    * `"irlba"` Use [irlba::irlba()] as an independent iterative cross-check.
+#'    * `"svdr"` Use the experimental randomized [irlba::svdr()] route.
+#'      Check residuals carefully, as it can miss the requested accuracy.
 #'    * `"eig"` or `"eigen"` Use the [base::eigen()] function. This is only
 #'      feasible for small datasets and should be used for diagnostic purposes
 #'      only. Dense `"eig"` is the better diagnostic reference when algebraic
@@ -118,7 +153,7 @@
 #' @param output What to return:
 #'   * `"embedding"` Return the embedding matrix. This is the default.
 #'   * `"result"` Return a list containing the embedding, compact eigenanalysis
-#'     diagnostics, assembly diagnostics, and optionally `B`. When
+#'     diagnostics, assembly diagnostics, and optionally `B` and `nn_idx`. When
 #'     `spectral_dim > ndim`, it also contains `spectral_embedding` and retained
 #'     block diagnostics in `eigen$spectral`.
 #'   * `"B"` Skip final eigenanalysis and return the raw alignment matrix when
@@ -127,6 +162,12 @@
 #' @param include_B If `TRUE` and `output = "result"`, include the assembled
 #'   unnormalized LTSA matrix `B` in the result object. Ignored for other output
 #'   modes.
+#' @param include_nn If `TRUE` and `output = "result"`, return the neighbor
+#'   index matrix as `nn_idx`. Pass it back as `nn_method` with the same row
+#'   order and `include_self` setting. Computed graphs have self first.
+#'   Supplied index matrices retain their order. With `include_self = FALSE`,
+#'   the returned matrix includes the extra self column. Ignored for other
+#'   output modes.
 #' @param include_self Should an item be part of its own neighborhood? This has
 #'   a minor effect on most results, but work by Zhang and co-workers (2017)
 #'   suggests that this is in effect the main difference between LTSA and the
@@ -138,8 +179,9 @@
 #'   The default is `FALSE`. See the "Normalized LTSA" section for details,
 #'   including the behavior of `output = "B"`.
 #' @param n_threads Nonnegative number of threads for nearest-neighbor
-#'   calculation. For reproducibility, set `n_threads = 1` (the default). This
-#'   does not control LTSA matrix assembly.
+#'   calculation. For reproducibility, use `set.seed()` and `n_threads = 1`
+#'   (the default). An iterative solver can use randomness even with exact
+#'   neighbors. This setting does not control LTSA matrix assembly.
 #' @param n_assembly_threads Number of threads to use when constructing the LTSA
 #'   alignment matrix `B` after nearest neighbors are computed. The default
 #'   `1` requests serial assembly. Values greater than `1` request parallel
@@ -172,7 +214,7 @@
 #' by the underlying packages are not automatically available. Values for the
 #' listed controls are passed to the selected backend unchanged.
 #'
-#' `resid_tol` and `gap_tol` set diagnostic thresholds for candidate residuals
+#' `resid_tol` and `gap_tol` set diagnostic thresholds for scaled Ritz residuals
 #' and the Ritz boundary gap. They default to `1e-5` and `1e-4`, respectively.
 #' They are accepted for every eigensolver mode and do not affect backend
 #' selection.
@@ -194,7 +236,10 @@
 #'   route, and thread information. When `spectral_dim > ndim`,
 #'   `spectral_embedding` contains the retained `n` by `spectral_dim` block,
 #'   `eigen` continues to describe the displayed prefix, and `eigen$spectral`
-#'   describes the retained block. Both scopes report a scaled boundary gap.
+#'   describes the retained block. Each has its own boundary diagnostics.
+#'   `assembly$neighbor_elapsed` times the search backend in seconds, excluding
+#'   input preparation and row processing. It is `NA` for supplied graphs.
+#'   `nn_idx` is a 1-based integer matrix when `include_nn = TRUE`.
 #'   The raw, unnormalized `B` is also included when `include_B = TRUE`.
 #'
 #' @references
@@ -210,7 +255,7 @@
 #'
 #' @examples
 #' # The default return is the embedding matrix.
-#' small_iris <- iris[1:75, 1:4]
+#' small_iris <- iris[51:150, 1:4]
 #' iris_embedding <- ltsa(
 #'   small_iris,
 #'   n_neighbors = 12,
@@ -223,12 +268,19 @@
 #'   n_neighbors = 12,
 #'   nn_method = "exact",
 #'   eig_k = 8,
+#'   include_nn = TRUE,
 #'   output = "result"
 #' )
 #' iris_result$eigen$status
 #' iris_result$eigen$messages
 #' iris_result$eigen$method
 #' iris_result$eigen$backend$name
+#' iris_result$eigen$diagnostics
+#' normalized <- ltsa(
+#'   small_iris,
+#'   nn_method = iris_result$nn_idx,
+#'   normalize = TRUE
+#' )
 #'
 #' # Retain extra modes without changing the local tangent dimension.
 #' iris_block <- ltsa(
@@ -269,7 +321,8 @@ ltsa <-
     n_assembly_threads = 1,
     verbose = FALSE,
     ...,
-    spectral_dim = ndim
+    spectral_dim = ndim,
+    include_nn = FALSE
   ) {
     output <- match.arg(output)
     X <- prepare_input_matrix(X)
@@ -290,6 +343,7 @@ ltsa <-
       eig_k = eig_k,
       output = output,
       include_B = include_B,
+      include_nn = include_nn,
       include_self = include_self,
       normalize = normalize,
       n_threads = n_threads,
@@ -356,6 +410,8 @@ ltsa <-
       {
         run_eigenanalysis(
           B = operator,
+          X = X,
+          symmetrize = validated$normalize,
           ndim = validated$ndim,
           spectral_dim = validated$spectral_dim,
           eig_method = validated$eig_method,
@@ -411,11 +467,7 @@ ltsa <-
     )
     result <- list(embedding = embedding)
     if (validated$spectral_dim > validated$ndim) {
-      eigen_summary$diagnostics$scaled_boundary_gap <-
-        eigenanalysis$displayed_boundary_gap
       spectral_eigen <- eigenanalysis$spectral_eigen
-      spectral_eigen$diagnostics$scaled_boundary_gap <-
-        eigenanalysis$spectral_boundary_gap
       eigen_summary$spectral <- list(
         dimension = validated$spectral_dim,
         values = spectral_eigen$values,
@@ -441,6 +493,9 @@ ltsa <-
     )
     if (validated$include_B) {
       result$B <- B
+    }
+    if (validated$include_nn) {
+      result$nn_idx <- neighbors$nn_idx
     }
     result
   }

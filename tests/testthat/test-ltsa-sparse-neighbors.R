@@ -108,7 +108,18 @@ test_that("sparse graphs infer neighborhood size and report precomputed input", 
       include_self = include_self,
       eig_method = "eig",
       output = "result",
+      include_nn = TRUE,
       include_B = TRUE
+    )
+    expect_identical(result$nn_idx[, 1L], seq_len(nrow(fixture$X)))
+    expect_identical(
+      ltsa(
+        fixture$X,
+        nn_method = result$nn_idx,
+        include_self = include_self,
+        output = "B"
+      ),
+      result$B
     )
     expect_identical(result$assembly$n_neighbors, k)
     expect_identical(result$assembly$include_self, include_self)

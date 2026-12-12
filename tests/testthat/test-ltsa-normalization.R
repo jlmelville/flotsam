@@ -194,3 +194,51 @@ test_that("normalized output B still skips eigenanalysis", {
     )
   )
 })
+
+test_that("CSC scaling rejects malformed pointers before indexing values", {
+  # Only the native boundary can receive invalid pointers in isolation.
+  for (p in list(
+    c(1L, 1L, 2L, 3L),
+    c(0L, 2L, 1L, 3L),
+    c(0L, 4L, 2L, 3L),
+    c(0L, NA_integer_, 2L, 3L)
+  )) {
+    expect_error(
+      flotsam:::scale_csc_columns(p, c(1, 2, 3), c(1, 2, 3)),
+      "CSC column pointers"
+    )
+  }
+})
+
+test_that("unit leverage is distinct from small positive Jacobi weights", {
+  n <- 12L
+  graph <- matrix(rep.int(seq_len(n), n), n, byrow = TRUE)
+  spike <- matrix(c(1, rep(0, n - 1L)), n)
+  for (x in list(spike, cbind(spike, matrix(0, n, n)))) {
+    for (workers in 1:2) {
+      fit <- function(data, normalize) {
+        ltsa(
+          data,
+          nn_method = graph,
+          ndim = 1L,
+          output = "B",
+          n_assembly_threads = workers,
+          normalize = normalize
+        )
+      }
+      expect_identical(diag(fit(x, FALSE))[1L], 0)
+      expect_error(fit(x, TRUE), "observation 1")
+      perturbed <- x
+      delta <- 1e-9
+      perturbed[2L, 1L] <- delta
+      # Residual for the first unit vector after fitting a constant and x.
+      expected <- n * (n - 2) * delta^2 / ((n - 1) * (1 + delta^2) - 2 * delta)
+      expect_equal(
+        diag(fit(perturbed, FALSE))[1L] / expected,
+        1,
+        tolerance = 1e-5
+      )
+      expect_equal(diag(fit(perturbed, TRUE)), rep(1, n), tolerance = 1e-12)
+    }
+  }
+})

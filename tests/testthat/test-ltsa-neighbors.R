@@ -1,16 +1,9 @@
-canonical_exact_neighbor_indices <- function(X, n_neighbors, include_self) {
-  nn <- rnndescent::brute_force_knn(
-    data = X,
-    k = min(n_neighbors + 1L, nrow(X)),
-    n_threads = 0L,
-    verbose = FALSE
-  )
-  flotsam:::canonicalize_computed_neighbors(
-    nn$idx,
-    nn$dist,
-    n_neighbors = n_neighbors,
-    include_self = include_self
-  )
+double_neighbor_indices <- function(X, n_neighbors, include_self) {
+  width <- n_neighbors + as.integer(!include_self)
+  unname(t(apply(as.matrix(dist(X)), 1L, order))[,
+    seq_len(width),
+    drop = FALSE
+  ])
 }
 
 capture_progress_messages <- function(...) {
@@ -18,8 +11,7 @@ capture_progress_messages <- function(...) {
 }
 
 test_that("computed neighbors are canonicalized deterministically", {
-  # ltsa() does not return its neighbor indices, so test the internal helper
-  # directly to verify tie ordering and self handling before assembly.
+  # Exercise ties and repeated indices independently of the search backend.
   # fmt: skip
   nn_idx <- matrix(
     c(
@@ -115,10 +107,11 @@ test_that("computed neighbor canonicalization reports insufficient rows", {
 })
 
 test_that("precomputed exact neighborhoods match computed exact LTSA B", {
-  X <- as.matrix(iris[seq_len(18L), seq_len(4L)])
+  set.seed(190)
+  X <- matrix(sample.int(4000L, 240L), 80L, 3L)
 
   for (include_self in c(TRUE, FALSE)) {
-    nn_idx <- canonical_exact_neighbor_indices(
+    nn_idx <- double_neighbor_indices(
       X,
       n_neighbors = 6L,
       include_self = include_self
@@ -195,7 +188,7 @@ test_that("precomputed graph supplied as nn_method skips nearest-neighbor search
 
 test_that("nn_method can carry a precomputed neighbor graph", {
   X <- as.matrix(iris[seq_len(18L), seq_len(4L)])
-  nn_idx <- canonical_exact_neighbor_indices(
+  nn_idx <- double_neighbor_indices(
     X,
     n_neighbors = 6L,
     include_self = TRUE
@@ -232,7 +225,7 @@ test_that("nn_method can carry a precomputed neighbor graph", {
 
 test_that("detailed results report precomputed neighbor diagnostics", {
   X <- as.matrix(iris[seq_len(18L), seq_len(4L)])
-  nn_idx <- canonical_exact_neighbor_indices(
+  nn_idx <- double_neighbor_indices(
     X,
     n_neighbors = 6L,
     include_self = TRUE
@@ -392,7 +385,7 @@ test_that("exact search canonicalizes identical observation neighborhoods", {
 
 test_that("precomputed neighbor graph validation rejects invalid graphs", {
   X <- as.matrix(iris[seq_len(8L), seq_len(4L)])
-  nn_idx <- canonical_exact_neighbor_indices(
+  nn_idx <- double_neighbor_indices(
     X,
     n_neighbors = 4L,
     include_self = TRUE
@@ -453,7 +446,7 @@ test_that("precomputed neighbor graph validation rejects invalid graphs", {
     "own row index"
   )
 
-  nn_idx_no_self <- canonical_exact_neighbor_indices(
+  nn_idx_no_self <- double_neighbor_indices(
     X,
     n_neighbors = 4L,
     include_self = FALSE
@@ -474,7 +467,7 @@ test_that("precomputed neighbor graph validation rejects invalid graphs", {
 
 test_that("precomputed graph with n_threads does not warn", {
   X <- as.matrix(iris[seq_len(18L), seq_len(4L)])
-  nn_idx <- canonical_exact_neighbor_indices(
+  nn_idx <- double_neighbor_indices(
     X,
     n_neighbors = 6L,
     include_self = TRUE
@@ -495,7 +488,7 @@ test_that("precomputed graph with n_threads does not warn", {
 
 test_that("verbose output describes computed and precomputed neighbor handling", {
   X <- as.matrix(iris[seq_len(18L), seq_len(4L)])
-  nn_idx <- canonical_exact_neighbor_indices(
+  nn_idx <- double_neighbor_indices(
     X,
     n_neighbors = 6L,
     include_self = TRUE
@@ -603,4 +596,89 @@ test_that("verbose output describes computed and precomputed neighbor handling",
     precomputed_messages,
     ignore.case = TRUE
   )))
+})
+
+test_that("search retains neighbors under translation and global rescaling", {
+  set.seed(190)
+  X <- matrix(sample.int(4000L, 240L), 80L, 3L)
+  graphs <- list()
+  for (x in list(X, X + 2^37, X * 2^-105, X * 2^100, X / 1000 + 1e7)) {
+    expected <- double_neighbor_indices(x, 9L, TRUE)
+    fit <- ltsa(
+      x,
+      n_neighbors = 9L,
+      nn_method = "exact",
+      output = "result",
+      include_nn = TRUE,
+      include_B = TRUE
+    )
+    expect_identical(fit$nn_idx, expected)
+    expect_identical(fit$B, ltsa(x, nn_method = expected, output = "B"))
+    set.seed(20)
+    approximate <- ltsa(
+      x,
+      n_neighbors = 9L,
+      output = "result",
+      include_nn = TRUE
+    )
+    graphs[[length(graphs) + 1L]] <- approximate$nn_idx
+  }
+  for (graph in graphs[-1L]) {
+    expect_identical(graph, graphs[[1L]])
+  }
+})
+
+test_that("returned indices can reproduce assembly with either self policy", {
+  set.seed(10)
+  X <- matrix(rnorm(300L), 60L)
+  k <- 20L
+  for (self in c(FALSE, TRUE)) {
+    for (method in c("exact", "nnd")) {
+      fit <- ltsa(
+        X,
+        n_neighbors = k,
+        nn_method = method,
+        include_self = self,
+        output = "result",
+        include_nn = TRUE,
+        include_B = TRUE
+      )
+      expect_type(fit$nn_idx, "integer")
+      expect_identical(fit$nn_idx[, 1L], seq_len(nrow(X)))
+      expect_equal(ncol(fit$nn_idx), k + !self)
+      replay <- ltsa(
+        X,
+        nn_method = fit$nn_idx,
+        include_self = self,
+        output = "result",
+        include_nn = TRUE,
+        include_B = TRUE,
+        normalize = TRUE
+      )
+      expect_identical(replay$nn_idx, fit$nn_idx)
+      expect_identical(replay$B, fit$B)
+      expect_true(is.na(replay$assembly$neighbor_elapsed))
+    }
+  }
+  permuted <- fit$nn_idx[, k:1]
+  supplied <- ltsa(
+    X,
+    nn_method = list(idx = permuted),
+    output = "result",
+    include_nn = TRUE
+  )
+  expect_identical(supplied$nn_idx, permuted)
+  expect_error(ltsa(X, include_nn = NA), "include_nn")
+})
+
+test_that("non-finite backend distances cannot enter a neighborhood", {
+  idx <- make_precomputed_neighbor_indices(6L, 4L, TRUE)
+  for (bad in c(NA_real_, NaN, Inf, -Inf)) {
+    distances <- matrix(rep(0:3, each = 6L), 6L)
+    distances[2, 3] <- bad
+    expect_error(
+      flotsam:::canonicalize_computed_neighbors(idx, distances, 4L, TRUE),
+      "row 2.*non-finite distance"
+    )
+  }
 })

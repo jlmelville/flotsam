@@ -26,17 +26,44 @@ dense_spectral_reference <- function(B, spectral_dim, normalize) {
     null_vector <- rep(1, nrow(B))
   }
 
-  decomposition <- eigen(operator, symmetric = TRUE)
-  ordered <- order(decomposition$values)
-  unit_null <- null_vector / sqrt(sum(null_vector * null_vector))
-  null_index <- which.max(abs(crossprod(unit_null, decomposition$vectors)))
-  selected <- ordered[ordered != null_index][seq_len(spectral_dim)]
-  vectors <- decomposition$vectors[, selected, drop = FALSE]
+  # Repeated zero modes can distribute the constant across several eigenvectors.
+  U <- qr.Q(qr(matrix(null_vector)), complete = TRUE)[, -1L, drop = FALSE]
+  decomposition <- eigen(crossprod(U, operator %*% U), symmetric = TRUE)
+  selected <- order(decomposition$values)[seq_len(spectral_dim)]
+  vectors <- U %*% decomposition$vectors[, selected, drop = FALSE]
   if (normalize) {
     vectors <- inv_sqrt_diagonal * vectors
   }
   vectors
 }
+
+test_that("a missed affine direction cannot silently pass as a good fit", {
+  set.seed(1)
+  z <- matrix(rnorm(300), 150L)
+  plane <- cbind(z, z[, 1] - 2 * z[, 2], 3 * z[, 1] + z[, 2])
+  graph <- t(apply(as.matrix(dist(plane)), 1L, order))[, 1:15]
+  noise <- matrix(rnorm(length(plane)), nrow(plane))
+  for (normalize in c(FALSE, TRUE)) {
+    for (sigma in c(0, 1e-4)) {
+      set.seed(1)
+      fit <- ltsa(
+        plane + sigma * noise,
+        nn_method = graph,
+        normalize = normalize,
+        output = "result",
+        include_B = TRUE
+      )
+      reference <- dense_spectral_reference(fit$B, 2L, normalize)
+      s <- if (normalize) sqrt(diag(fit$B)) else 1
+      expect_gt(min(cancor(z, reference)$cor), 0.999)
+      if (fit$eigen$status == "invalid") {
+        expect_true(any(grepl("lower energy", fit$eigen$messages)))
+      } else {
+        expect_same_subspace(s * fit$embedding, s * reference, tolerance = 1e-4)
+      }
+    }
+  }
+})
 
 test_that("spectral_dim defaults preserve the detailed LTSA contract", {
   X <- spectral_contract_fixture()
@@ -63,7 +90,11 @@ test_that("spectral_dim defaults preserve the detailed LTSA contract", {
     expect_false("spectral" %in% names(implicit$eigen))
     expect_named(
       implicit$eigen$diagnostics,
-      "near_zero_block_truncated"
+      c(
+        "near_zero_block_truncated",
+        "scaled_boundary_gap",
+        "scaled_spare_residual"
+      )
     )
   }
 })

@@ -30,6 +30,15 @@ report_progress <-
     }
   }
 
+# Halve before adding so the midpoint stays finite even at extreme offsets.
+center_input_columns <- function(X) {
+  for (j in seq_len(ncol(X))) {
+    x <- X[, j]
+    X[, j] <- x - (min(x) / 2 + max(x) / 2)
+  }
+  X
+}
+
 # convert data frame to matrix using numeric columns
 prepare_input_matrix <- function(X) {
   if (is.data.frame(X)) {
@@ -61,6 +70,7 @@ validate_arguments <- function(
   eig_k,
   output,
   include_B,
+  include_nn,
   include_self,
   normalize,
   n_threads,
@@ -100,6 +110,7 @@ validate_arguments <- function(
   include_self <- check_scalar_logical(include_self, "include_self")
   normalize <- check_scalar_logical(normalize, "normalize")
   include_B <- check_scalar_logical(include_B, "include_B")
+  include_nn <- check_scalar_logical(include_nn, "include_nn")
   verbose <- check_scalar_logical(verbose, "verbose")
 
   nn_method <- check_choice(
@@ -143,7 +154,6 @@ validate_arguments <- function(
       nn_idx = nn_idx,
       n_obs = nrow(X),
       n_neighbors = n_neighbors,
-      ndim = ndim,
       include_self = include_self
     )
     nn_idx <- nn$nn_idx
@@ -158,7 +168,6 @@ validate_arguments <- function(
   )
 
   list(
-    X = X,
     n_neighbors = n_neighbors,
     nn_idx = nn_idx,
     ndim = ndim,
@@ -168,6 +177,7 @@ validate_arguments <- function(
     eig_k = eig_k,
     output = output,
     include_B = include_B,
+    include_nn = include_nn,
     include_self = include_self,
     normalize = normalize,
     n_threads = n_threads,
@@ -205,7 +215,6 @@ validate_precomputed_neighbors <- function(
   nn_idx,
   n_obs,
   n_neighbors,
-  ndim,
   include_self
 ) {
   if (!is.matrix(nn_idx)) {
@@ -232,13 +241,13 @@ validate_precomputed_neighbors <- function(
       call. = FALSE
     )
   }
-  if (anyNA(nn_idx) || !all(is.finite(nn_idx))) {
+  if (!all(is.finite(nn_idx))) {
     stop(
       "Precomputed nearest-neighbor graph must contain only finite whole-number indices",
       call. = FALSE
     )
   }
-  if (any(nn_idx != floor(nn_idx))) {
+  if (!is.integer(nn_idx) && any(nn_idx != floor(nn_idx))) {
     stop(
       "Precomputed nearest-neighbor graph must contain only whole-number indices",
       call. = FALSE
@@ -264,34 +273,27 @@ validate_precomputed_neighbors <- function(
     )
   }
 
-  duplicate_row <- which(vapply(
-    seq_len(n_obs),
-    function(i) anyDuplicated(nn_idx[i, ]) > 0L,
-    logical(1)
-  ))
-  if (length(duplicate_row) > 0L) {
-    stop(
-      "Precomputed nearest-neighbor graph row ",
-      duplicate_row[1L],
-      " contains duplicate indices",
-      call. = FALSE
-    )
-  }
-
-  if (include_self) {
-    has_self <- vapply(
-      seq_len(n_obs),
-      function(i) any(nn_idx[i, ] == i),
-      logical(1)
-    )
-    if (!all(has_self)) {
+  for (i in seq_len(n_obs)) {
+    idx <- nn_idx[i, ]
+    if (anyDuplicated(idx)) {
       stop(
-        "Each precomputed nearest-neighbor graph row must contain its own row ",
-        "index when include_self is TRUE",
+        "Precomputed nearest-neighbor graph row ",
+        i,
+        " contains duplicate indices",
         call. = FALSE
       )
     }
-  } else if (!all(nn_idx[, 1L] == seq_len(n_obs))) {
+    if (include_self && !any(idx == i)) {
+      stop(
+        "Each precomputed nearest-neighbor graph row must contain its own row ",
+        "index when include_self is TRUE (row ",
+        i,
+        ")",
+        call. = FALSE
+      )
+    }
+  }
+  if (!include_self && !all(nn_idx[, 1L] == seq_len(n_obs))) {
     stop(
       "The first column of the precomputed nearest-neighbor graph must ",
       "contain row self indices when include_self is FALSE",

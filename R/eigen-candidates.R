@@ -109,8 +109,6 @@ rspectra_candidate_provider <- function(
     B = B,
     vectors = res$vectors,
     eig_k = eig_k,
-    shifted_values = res$values,
-    lambda_max = lambda_max,
     backend = "RSpectra"
   )
   report_progress(
@@ -119,7 +117,7 @@ rspectra_candidate_provider <- function(
     " / ",
     eig_k,
     " LTSA candidate vectors; max scaled residual = ",
-    signif(max(scored_candidates$residuals$scaled_residuals), 4),
+    candidate_residual_summary(B, scored_candidates, lambda_max),
     verbose = verbose
   )
 
@@ -175,8 +173,6 @@ sort_and_score_candidates <- function(
   B,
   vectors,
   eig_k,
-  lambda_max,
-  shifted_values = NULL,
   backend
 ) {
   if (is.null(vectors) || ncol(vectors) < eig_k) {
@@ -190,19 +186,13 @@ sort_and_score_candidates <- function(
   vectors <- as.matrix(vectors[, seq_len(eig_k), drop = FALSE])
   values <- rayleigh_values(B, vectors)
   ord <- order(values)
-  values <- values[ord]
-  vectors <- vectors[, ord, drop = FALSE]
-  if (!is.null(shifted_values) && length(shifted_values) >= eig_k) {
-    shifted_values <- shifted_values[seq_len(eig_k)][ord]
-  }
-  residuals <- ritz_residuals(B, vectors, values, lambda_max)
+  list(vectors = vectors[, ord, drop = FALSE], values = values[ord])
+}
 
-  list(
-    vectors = vectors,
-    values = values,
-    shifted_values = shifted_values,
-    residuals = residuals
-  )
+# report_progress evaluates this argument only in verbose mode.
+candidate_residual_summary <- function(B, scored, lambda_max) {
+  residuals <- ritz_residuals(B, scored$vectors, scored$values, lambda_max)
+  signif(max(residuals$scaled_residuals), 4)
 }
 
 # Shifted solves are re-valued against the original LTSA matrix before their
@@ -213,7 +203,6 @@ new_shifted_candidates <- function(
   eig_k,
   backend,
   lambda_max,
-  shifted_values = NULL,
   niter = NA_integer_,
   nops = NA_integer_,
   mprod = NA_integer_,
@@ -223,8 +212,6 @@ new_shifted_candidates <- function(
     B = B,
     vectors = vectors,
     eig_k = eig_k,
-    shifted_values = shifted_values,
-    lambda_max = lambda_max,
     backend = backend
   )
   report_progress(
@@ -232,7 +219,7 @@ new_shifted_candidates <- function(
     " returned ",
     eig_k,
     " LTSA candidate vectors; max scaled residual = ",
-    signif(max(scored_candidates$residuals$scaled_residuals), 4),
+    candidate_residual_summary(B, scored_candidates, lambda_max),
     verbose = verbose
   )
 
@@ -294,7 +281,6 @@ irlba_candidate_provider <- function(
     eig_k = eig_k,
     backend = "irlba",
     lambda_max = lambda_max,
-    shifted_values = res$d,
     niter = res$iter %||% NA_integer_,
     mprod = res$mprod %||% NA_integer_,
     verbose = verbose
@@ -345,7 +331,6 @@ svdr_candidate_provider <- function(
     eig_k = eig_k,
     backend = "svdr",
     lambda_max = lambda_max,
-    shifted_values = res$d,
     mprod = res$mprod %||% NA_integer_,
     verbose = verbose
   )
@@ -362,13 +347,9 @@ dense_candidate_provider <- function(
 ) {
   dense <- as.matrix(B)
   eig <- eigen(dense, symmetric = TRUE)
-  ord <- order(eig$values)
-  values_all <- eig$values[ord]
-  vectors_all <- eig$vectors[, ord, drop = FALSE]
-  lambda_max <- max(values_all)
-
-  take <- seq_len(eig_k)
-  vectors <- vectors_all[, take, drop = FALSE]
+  take <- order(eig$values)[seq_len(eig_k)]
+  vectors <- eig$vectors[, take, drop = FALSE]
+  lambda_max <- max(eig$values)
 
   new_eigen_candidates(
     vectors = vectors,

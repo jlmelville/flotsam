@@ -351,8 +351,10 @@ When a neighborhood has numerical rank $r<d$, `flotsam` uses the $r$ supported d
 issues a warning. The same residual-projector formula applies with a $k \times r$ matrix $U_i$
 and an $r \times d$ coefficient matrix $A_i$. With `output = "result"`,
 `assembly$rank_deficient_count` and `assembly$min_local_rank` tell you how often this happened
-and the smallest local rank. These are reasons to reconsider the tangent dimension or
-neighborhoods before interpreting the embedding.
+and the smallest retained rank, capped at `ndim`. When the number of features exceeds
+`n_neighbors`, local PCA uses a Gram matrix. Its eigenvalues are squared singular values,
+so a weak direction resolved by direct SVD can fall below the numerical cutoff on this
+route. Reconsider the tangent dimension or neighborhoods if many local fits lose rank.
 
 ### Are you your own neighbor?
 
@@ -460,7 +462,9 @@ connects the status, message, eigenvalue gap, component, and rank diagnostics to
 Both default to serial execution. More threads change how the work is carried out, with one
 qualification: multithreaded approximate neighbor search need not produce exactly the same graph
 on each run, so the embedding can change too. If you are comparing settings, reusing a precomputed
-graph removes that source of variation.
+graph removes that source of variation. Use `output = "result"` and `include_nn = TRUE`
+to save the indices, then pass `nn_method = fit$nn_idx` to the next fit with the same
+row order and `include_self` setting.
 
 The [threading guidance](numerical-diagnostics.html#threading-and-cross-implementation-checks)
 also covers what happens when BLAS wants to use several cores at the same time as the assembly

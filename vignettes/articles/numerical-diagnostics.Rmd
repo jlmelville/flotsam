@@ -24,9 +24,10 @@ interpreting extra modes.
 ## Start with the Result Object
 
 Request `output = "result"`, then inspect status and messages before tuning
-anything. This deterministic Swiss-roll example uses exact neighbors to remove
-neighbor-search randomness and retains two extra modes so both the displayed
-and retained boundaries are available.
+anything. The detailed result keeps the coordinates even when the solve is
+invalid, so use those coordinates for diagnosis only. This Swiss-roll example
+uses exact neighbors, seeds the iterative solver, and saves the graph for
+later comparisons.
 
 ```{r diagnostic-fit}
 set.seed(20260825)
@@ -47,6 +48,7 @@ diagnostic_fit <- ltsa(
   eig_method = "rspectra",
   eig_k = 16,
   output = "result",
+  include_nn = TRUE,
   spectral_dim = 4,
   n_threads = 1,
   n_assembly_threads = 1
@@ -54,7 +56,10 @@ diagnostic_fit <- ltsa(
 ```
 
 The displayed `ndim` prefix and the retained `spectral_dim` block have separate
-status, messages, and boundary gaps.
+status, messages, and boundary gaps. Each gap depends on the first direction
+outside that block. If that direction is missing or its scaled residual exceeds
+`resid_tol`, the gap is `NA`. Check `scaled_spare_residual` to distinguish the
+two cases. The selected directions can still be accurate.
 
 ```{r diagnostic-boundaries}
 data.frame(
@@ -125,7 +130,8 @@ stopifnot(
 
 | Signal | What it supports | Next action |
 |---|---|---|
-| Backend failure, `status = "invalid"`, or a residual message | The candidate solve is not accurate enough | Name the backend explicitly and adjust its convergence controls; use dense `"eig"` as a small-data reference |
+| Backend failure or `status = "invalid"` | The solve failed its accuracy checks or missed a lower direction | Compare a stricter solve on the same graph or use dense `"eig"` on small inputs |
+| Unavailable gap or a large spare residual | The next direction is missing or inaccurate | Increase `eig_k` and check the boundary again |
 | Weak displayed gap or `near_zero_block_truncated = TRUE` | The requested prefix is not isolated from adjacent modes | Keep `ndim` fixed, retain adjacent modes with `spectral_dim`, and interpret the span rather than individual coordinates |
 | `assembly$component_count > 1` | Effective neighborhoods form disconnected groups | Increase or revise neighborhood construction, or analyze the components separately |
 | Positive `rank_deficient_count` | Some neighborhoods cannot support the requested local tangent rank | Inspect repeated or degenerate observations and reconsider `n_neighbors` or `ndim` |
@@ -235,8 +241,11 @@ If residuals or a hard backend failure point to solver accuracy, select the
 backend explicitly before passing its controls:
 
 ```r
+set.seed(20260825)
 strict_fit <- ltsa(
   swiss_roll,
+  nn_method = diagnostic_fit$nn_idx,
+  spectral_dim = 4,
   eig_method = "rspectra",
   eig_k = 16,
   output = "result",
@@ -245,6 +254,9 @@ strict_fit <- ltsa(
   ncv = 40
 )
 ```
+
+Reusing `diagnostic_fit$nn_idx` keeps the neighborhoods fixed. Keep the row
+order and `include_self` setting the same when passing indices to another fit.
 
 The package default `tol = 1e-6` is looser than RSpectra's own default. Moving
 from `1e-6` to `1e-8` is therefore **tightening** the tolerance. If that
@@ -268,6 +280,9 @@ For a small diagnostic case, `eig_method = "eig"` (or its `"eigen"` alias)
 computes the full dense eigensystem and provides a useful eigenvalue or
 eigenspace reference. It is too expensive for large datasets, and repeated
 eigenspaces still make individual eigenvectors non-unique.
+For larger problems start with RSpectra and use `"irlba"` for an independent
+cross-check. Treat the randomized `"svdr"` route as experimental and check the
+residuals before interpreting its coordinates.
 
 ## Why `eig_k` Can Matter
 
@@ -282,6 +297,15 @@ direction and polishes the requested span. It can resolve mixed or rotated
 vectors already present in that span, but it cannot recover an entirely
 missing direction. That is why a wider `eig_k` can change a result even when
 the requested `ndim` is unchanged.
+
+Even a tiny residual can belong to the wrong eigenpair. When all candidate
+directions survive projection or the span contains a near-zero mode,
+`flotsam` checks for a better direction using up to `eig_k` input columns.
+It removes the constant and the fitted block in solver coordinates and tests
+the largest remaining column. If its energy is clearly below that of the last
+selected direction, replacing that direction would improve the fit. This
+makes the block invalid. Passing this limited check cannot guarantee that
+every lower mode was found.
 
 With `eig_method = "auto"`, `flotsam` uses dense `base::eigen()` when the input
 is small or the candidate request is a large fraction of the sample count;

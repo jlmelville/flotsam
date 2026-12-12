@@ -96,6 +96,7 @@ select_ritz_vectors <- function(
     values = values_all[take],
     ritz_values = values_all,
     residuals = residuals_all$scaled_residuals[take],
+    spare_residual = residuals_all$scaled_residuals[ndim + 1L],
     rank_after_null = rank_after_null,
     global_gap = global_gap,
     near_zero_nonconstant_count = near_zero_nonconstant_count
@@ -109,6 +110,7 @@ prefix_ritz_result <- function(ritz_result, ndim, lambda_max) {
     values = ritz_result$values[take],
     ritz_values = ritz_result$ritz_values,
     residuals = ritz_result$residuals[take],
+    spare_residual = ritz_result$residuals[ndim + 1L],
     rank_after_null = ritz_result$rank_after_null,
     global_gap = scaled_ritz_boundary_gap(
       ritz_result$ritz_values,
@@ -190,6 +192,30 @@ backend_failure_messages <- function(candidate_result, eig_k) {
   character()
 }
 
+# A lower-energy feasible replacement for the last column disproves optimality.
+# Limit the search to one candidate block of features and one matrix product.
+has_lower_energy_direction <- function(B, X, null_vector, ritz, width, slack) {
+  cols <- round(seq(1, ncol(X), length.out = min(width, ncol(X))))
+  x <- center_input_columns(X[, cols, drop = FALSE])
+  scale <- max(abs(x))
+  if (scale == 0) {
+    return(FALSE)
+  }
+  # In normalized coordinates both the input and the constant acquire sqrt(D).
+  q <- normalize_null_vector(null_vector, nrow(B))
+  y <- q * (x / scale)
+  basis <- cbind(q, ritz$vectors)
+  outside <- y - basis %*% crossprod(basis, y)
+  mass <- colSums(outside^2)
+  j <- which.max(mass)
+  if (mass[j] <= .Machine$double.eps * sum(y^2)) {
+    return(FALSE)
+  }
+  r <- outside[, j] / sqrt(mass[j])
+  energy <- sum(r * as.numeric(B %*% r))
+  energy + slack < tail(ritz$values, 1L)
+}
+
 diagnose_ritz <- function(
   candidate_result,
   ritz_result,
@@ -197,6 +223,9 @@ diagnose_ritz <- function(
   ndim,
   resid_tol,
   gap_tol,
+  B,
+  X,
+  null_vector,
   dimension_name = "ndim",
   block_name = "requested embedding",
   boundary_name = "selected block"
@@ -259,7 +288,35 @@ diagnose_ritz <- function(
     backend_failure_messages(candidate_result, eig_k)
   )
 
+  # A surviving full rank after projection suggests incomplete null coverage.
+  # Even with the constant present, the solve can miss another near-zero mode.
+  if (
+    !length(invalid_messages) &&
+      !is.null(X) &&
+      !isTRUE(backend$exact_dense) &&
+      (ritz_result$rank_after_null == eig_k ||
+        ritz_result$near_zero_nonconstant_count > 0L)
+  ) {
+    slack <- max(
+      near_zero_tolerance(lambda_max),
+      2 * max_residual * residual_scale(lambda_max)
+    )
+    if (
+      values[ndim] > slack &&
+        has_lower_energy_direction(B, X, null_vector, ritz_result, eig_k, slack)
+    ) {
+      invalid_messages <- paste0(
+        "An input direction outside the ",
+        block_name,
+        " has lower energy than its last selected direction. ",
+        "Compare a stricter solve on the same graph or use eig_method = \"eig\" for small data."
+      )
+    }
+  }
+
   warning_messages <- character()
+  gap <- ritz_result$global_gap
+  spare <- ritz_result$spare_residual
   if (length(ritz_result$ritz_values) < ndim + 1L) {
     warning_messages <- c(
       warning_messages,
@@ -270,7 +327,21 @@ diagnose_ritz <- function(
         "values; no spare boundary direction is available."
       )
     )
-  } else if (!is.finite(ritz_result$global_gap)) {
+  } else if (!is.finite(spare) || spare > resid_tol) {
+    gap <- NA_real_
+    warning_messages <- c(
+      warning_messages,
+      paste0(
+        "Ritz boundary gap after the ",
+        boundary_name,
+        " is unreliable because the spare scaled residual is ",
+        signif(spare, 4),
+        " (tolerance ",
+        signif(resid_tol, 4),
+        "). Try a larger eig_k."
+      )
+    )
+  } else if (!is.finite(gap)) {
     warning_messages <- c(
       warning_messages,
       paste0(
@@ -279,14 +350,14 @@ diagnose_ritz <- function(
         " is unavailable."
       )
     )
-  } else if (ritz_result$global_gap < gap_tol) {
+  } else if (gap < gap_tol) {
     warning_messages <- c(
       warning_messages,
       paste0(
         "Weak Ritz boundary gap after the ",
         boundary_name,
         ": ",
-        signif(ritz_result$global_gap, 4),
+        signif(gap, 4),
         " < ",
         signif(gap_tol, 4),
         "."
@@ -336,7 +407,9 @@ diagnose_ritz <- function(
     messages = messages,
     backend = backend,
     diagnostics = list(
-      near_zero_block_truncated = isTRUE(near_zero_block_truncated)
+      near_zero_block_truncated = isTRUE(near_zero_block_truncated),
+      scaled_boundary_gap = gap,
+      scaled_spare_residual = spare
     )
   )
 }
@@ -457,7 +530,9 @@ run_eigenanalysis <- function(
   eigen_args,
   null_vector,
   verbose,
-  spectral_dim = ndim
+  spectral_dim = ndim,
+  X = NULL,
+  symmetrize = TRUE
 ) {
   provider <- switch(
     eig_method,
@@ -484,6 +559,8 @@ run_eigenanalysis <- function(
 
   solve_with_ritz(
     B = B,
+    symmetrize = symmetrize,
+    X = X,
     ndim = ndim,
     provider = provider,
     provider_args = provider_args,
@@ -506,7 +583,9 @@ solve_with_ritz <- function(
   resid_tol = 1e-5,
   gap_tol = 1e-4,
   verbose = FALSE,
-  spectral_dim = ndim
+  spectral_dim = ndim,
+  X = NULL,
+  symmetrize = TRUE
 ) {
   eig_k <- validate_spectral_eig_k(
     eig_k = eig_k,
@@ -514,7 +593,9 @@ solve_with_ritz <- function(
     spectral_dim = spectral_dim,
     n = nrow(B)
   )
-  B <- symmetrize_operator(B)
+  if (symmetrize) {
+    B <- symmetrize_operator(B)
+  }
   provider_args <- provider_args %||% list()
   candidate_result <- do.call(
     provider,
@@ -546,6 +627,9 @@ solve_with_ritz <- function(
     ritz_result
   }
   eigen <- diagnose_ritz(
+    B = B,
+    X = X,
+    null_vector = null_vector,
     candidate_result = candidate_result,
     ritz_result = displayed_ritz_result,
     eig_k = eig_k,
@@ -564,6 +648,9 @@ solve_with_ritz <- function(
   )
   if (spectral_dim > ndim) {
     result$spectral_eigen <- diagnose_ritz(
+      B = B,
+      X = X,
+      null_vector = null_vector,
       candidate_result = candidate_result,
       ritz_result = ritz_result,
       eig_k = eig_k,
@@ -574,8 +661,8 @@ solve_with_ritz <- function(
       block_name = "retained spectral block",
       boundary_name = "retained block"
     )
-    result$displayed_boundary_gap <- displayed_ritz_result$global_gap
-    result$spectral_boundary_gap <- ritz_result$global_gap
+    result$displayed_boundary_gap <- eigen$diagnostics$scaled_boundary_gap
+    result$spectral_boundary_gap <- result$spectral_eigen$diagnostics$scaled_boundary_gap
   }
   result
 }

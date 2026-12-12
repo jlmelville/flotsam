@@ -314,7 +314,7 @@ void fill_weights_from_basis(std::size_t n_nbrs,
   const double constant = 1.0 / static_cast<double>(n_nbrs);
 
   for (std::size_t col = 0; col < n_nbrs; col++) {
-    for (std::size_t row = 0; row < n_nbrs; row++) {
+    for (std::size_t row = 0; row <= col; row++) {
       double projection = constant;
       for (const int basis_col : basis_columns) {
         projection +=
@@ -322,10 +322,29 @@ void fill_weights_from_basis(std::size_t n_nbrs,
       }
       weights[col * n_nbrs + row] = -projection;
     }
+    weights[col * n_nbrs + col] += 1.0;
   }
 
+  // At unit leverage 1 - projection loses all precision. For suspect entries
+  // use W_ii = ||W e_i||^2 and test the column at projector roundoff scale.
+  const double tol =
+      static_cast<double>(n_nbrs) * std::numeric_limits<double>::epsilon();
   for (std::size_t i = 0; i < n_nbrs; i++) {
-    weights[i + i * n_nbrs] += 1.0;
+    double &diagonal = weights[i * n_nbrs + i];
+    if (diagonal <= tol) {
+      double mass = 0.0;
+      for (std::size_t j = 0; j < n_nbrs; j++) {
+        const double w = weights[std::max(i, j) * n_nbrs + std::min(i, j)];
+        mass += w * w;
+      }
+      if (mass <= tol * tol) {
+        for (std::size_t j = 0; j < n_nbrs; j++) {
+          weights[std::max(i, j) * n_nbrs + std::min(i, j)] = 0.0;
+        }
+      } else {
+        diagonal = mass;
+      }
+    }
   }
 }
 [[noreturn]] void

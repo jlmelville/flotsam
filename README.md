@@ -23,21 +23,23 @@ pak::pak("jlmelville/flotsam")
 
 ## Input and neighborhoods
 
-`ltsa()` accepts a numeric matrix or a data frame; non-numeric data-frame columns are ignored.
-The size of the k-nearest neighbor graph that determines neighborhood size is controlled by
-`n_neighbors` and must be at least `ndim + 2`. By default, approximate nearest neighbor search is
-carried out, which has a stochastic component, so for reproducibility use `set.seed` and set
-`n_threads = 1` or use `nn_method = "exact"` although this may only be feasible for smaller
-datasets (in terms of number of observations or features).
+`ltsa()` accepts a numeric matrix or a data frame and ignores non-numeric columns.
+Each neighborhood must contain at least `ndim + 2` observations. The default is
+15 where the sample size permits.
 
-To reuse a neighbor graph, pass an index matrix or a sparse adjacency matrix to `nn_method`. Sparse graphs must have the same number of neighbors in every row.
+For reproducibility, use `set.seed()` and keep `n_threads = 1`. Approximate
+neighbor search uses randomness, and the iterative solver can too, even with
+`nn_method = "exact"`. You can also supply an index matrix or a sparse adjacency
+matrix to `nn_method`. Sparse graphs need the same number of off-diagonal
+neighbors in each row.
 
 ## Example
 
 ``` r
 library(flotsam)
 
-# Create a "swiss roll": 2D rectangle rolled up in 3D
+# Roll a rectangle into a Swiss roll in three dimensions
+set.seed(42)
 n <- 1000
 max_z <- 10
 
@@ -48,12 +50,17 @@ y <- phi * sin(phi)
 z <- stats::runif(n, max = max_z)
 swiss_roll <- data.frame(x, y, z)
 
-# See side section to prove it's rolled
+# View the roll from the side
 plot(swiss_roll$x, swiss_roll$y, col = phi)
 
-# unroll it
-swiss_unrolled <- ltsa(swiss_roll, verbose = TRUE)
-plot(swiss_unrolled, col = phi)
+set.seed(42)
+fit <- ltsa(swiss_roll, output = "result", include_nn = TRUE)
+fit$assembly$component_count
+fit$eigen$status
+fit$eigen$messages
+if (fit$eigen$status != "invalid") {
+  plot(fit$embedding, col = phi)
+}
 ```
 
 <p align="center">
@@ -61,10 +68,31 @@ plot(swiss_unrolled, col = phi)
   <img src="man/figures/swiss-roll-after-ltsa.png" alt="Swiss roll after LTSA" width="45%">
 </p>
 
-## Current Status
+The default `ltsa(swiss_roll)` returns the embedding matrix. The detailed fit
+above lets you inspect the graph and the solve. A weak boundary gap means the
+next direction has nearly the same energy as the last one shown. The roll can
+still unfold well, but small changes may move its axes. For an invalid fit,
+inspect the messages before interpreting the coordinates.
 
-*September 28 2026* Version 0.0.0.9003 adds support for sparse adjacency matrices as neighbor
-graphs.
+To compare ordinary and normalized LTSA on the same graph, reuse `fit$nn_idx`.
+
+``` r
+set.seed(42)
+normalized <- ltsa(
+  swiss_roll,
+  nn_method = fit$nn_idx,
+  normalize = TRUE,
+  output = "result"
+)
+normalized$eigen$status
+```
+
+## Articles
+
+- [How LTSA works](https://jlmelville.github.io/flotsam/articles/ltsa.html)
+- [Checking a fit and troubleshooting solver warnings](https://jlmelville.github.io/flotsam/articles/numerical-diagnostics.html)
+- [Inspecting a larger spectral block](https://jlmelville.github.io/flotsam/articles/spectral-blocks.html)
+- [Comparing ordinary and Jacobi-normalized LTSA](https://jlmelville.github.io/flotsam/articles/ltsa-normalization.html)
 
 ## See Also
 

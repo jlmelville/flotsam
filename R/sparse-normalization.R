@@ -1,9 +1,12 @@
 normalize_sparse_operator <- function(B) {
   diagonal <- diag(B)
-  if (any(!is.finite(diagonal) | diagonal <= 0)) {
+  invalid <- !is.finite(diagonal) | diagonal <= 0
+  if (any(invalid)) {
     stop(
       "Cannot normalize the LTSA matrix because its diagonal contains ",
-      "non-positive or non-finite entries. Increase n_neighbors or set ",
+      "non-positive or non-finite entries (first at observation ",
+      which.max(invalid),
+      "). Increase n_neighbors or set ",
       "normalize = FALSE.",
       call. = FALSE
     )

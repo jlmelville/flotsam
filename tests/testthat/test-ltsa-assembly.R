@@ -100,10 +100,7 @@ test_that("compiled effective components match the pure-R oracle", {
   )
 
   for (indices in list(connected, isolated, disconnected)) {
-    reference <- flotsam:::compute_effective_components(
-      indices,
-      nrow(indices)
-    )
+    reference <- compute_effective_components(indices, nrow(indices))
     compiled <- flotsam:::compute_effective_components_cpp(
       t(indices),
       nrow(indices),
@@ -139,29 +136,6 @@ test_that("compiled effective components reject invalid native inputs", {
     flotsam:::compute_effective_components_cpp(integer(), 1L, 0L),
     "n_neighbors must be positive"
   )
-})
-
-test_that("production assembly bypasses the pure-R component oracle", {
-  set.seed(20260828)
-  X <- matrix(stats::rnorm(12L * 5L), nrow = 12L)
-  nn_idx <- t(vapply(
-    seq_len(nrow(X)),
-    function(i) as.integer((i - 1L + 0:3) %% nrow(X) + 1L),
-    integer(4L)
-  ))
-  local_mocked_bindings(
-    compute_effective_components = function(...) {
-      stop("pure-R component oracle reached", call. = FALSE)
-    },
-    .package = "flotsam"
-  )
-
-  expect_no_error(flotsam:::assemble_alignment_matrix(
-    X,
-    nn_idx,
-    ndim = 2L,
-    include_self = TRUE
-  ))
 })
 
 raw_exact_neighbor_indices <- function(X, n_neighbors, include_self) {
@@ -902,7 +876,9 @@ test_that("Gram assembly handles near-machine SVD-rank boundary", {
 })
 
 test_that("ltsa output B uses production assembly", {
-  X <- as.matrix(iris[seq_len(15L), seq_len(4L)])
+  # Keep the cutoff free of ties so both searches select the same rows.
+  set.seed(190)
+  X <- matrix(rnorm(60L), 15L)
   nn_idx <- raw_exact_neighbor_indices(
     X,
     n_neighbors = 5L,
@@ -944,4 +920,29 @@ test_that("output B returns the unchanged full dgCMatrix class", {
   expect_false(methods::is(candidate, "dsCMatrix"))
   expect_true(Matrix::isSymmetric(candidate))
   expect_equal(sum(candidate@x == 0), 0)
+})
+
+test_that("parallel reduction produces sorted unique symmetric CSC columns", {
+  set.seed(11)
+  n <- 53L
+  graph <- t(vapply(
+    seq_len(n),
+    function(i) {
+      sample(c(i, sample(setdiff(seq_len(n), i), 8L)))
+    },
+    integer(9L)
+  ))
+  for (p in c(3L, 14L)) {
+    X <- matrix(rnorm(n * p), n)
+    serial <- ltsa(X, nn_method = graph, output = "B")
+    parallel <- ltsa(
+      X,
+      nn_method = graph,
+      output = "B",
+      n_assembly_threads = 4L
+    )
+    expect_identical(parallel, serial)
+    expect_identical(parallel, Matrix::t(parallel))
+    expect_true(methods::validObject(parallel))
+  }
 })

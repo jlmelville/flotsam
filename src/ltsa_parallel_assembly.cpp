@@ -236,109 +236,57 @@ reduce_raw_columns_parallel(const std::vector<std::size_t> &column_starts,
   return reduced_columns;
 }
 
-void expand_canonical_columns_to_full(
-    const std::vector<std::vector<CompactEntry>> &canonical_columns,
-    std::vector<std::vector<CompactEntry>> &full_columns) {
-  std::vector<std::size_t> full_column_counts(
-      checked_vector_size<std::size_t>(canonical_columns.size(),
-                                       "parallel LTSA full column counts"),
-      0);
-  for (std::size_t col = 0; col < canonical_columns.size(); col++) {
-    if (col % 64 == 0) {
-      cpp11::check_user_interrupt();
-    }
-    for (const CompactEntry &entry : canonical_columns[col]) {
-      full_column_counts[col] =
-          checked_size_add(full_column_counts[col], 1,
-                           "Too many parallel LTSA compact column entries");
-      if (entry.row != static_cast<int>(col)) {
-        full_column_counts[entry.row] =
-            checked_size_add(full_column_counts[entry.row], 1,
-                             "Too many parallel LTSA compact column entries");
-      }
-    }
-  }
-  for (std::size_t col = 0; col < full_columns.size(); col++) {
-    if (col % 64 == 0) {
-      cpp11::check_user_interrupt();
-    }
-    full_columns[col].reserve(checked_vector_size<CompactEntry>(
-        full_column_counts[col], "parallel LTSA full compact column"));
-  }
-
-  for (std::size_t col = 0; col < canonical_columns.size(); col++) {
-    if (col % 64 == 0) {
-      cpp11::check_user_interrupt();
-    }
-    for (const CompactEntry &entry : canonical_columns[col]) {
-      full_columns[col].push_back(entry);
-      if (entry.row != static_cast<int>(col)) {
-        full_columns[entry.row].push_back(
-            CompactEntry{static_cast<int>(col), entry.value});
-      }
-    }
-  }
-}
-
-SparseComponents finalize_compact_columns(
+SparseComponents finalize_triangular_columns(
     const std::vector<std::vector<CompactEntry>> &columns) {
   const std::size_t n_obs = columns.size();
   SparseComponents out;
-  out.p.resize(
-      checked_vector_size<int>(
-          checked_size_add(n_obs, 1, "Too many parallel LTSA sparse columns"),
-          "parallel LTSA sparse column pointers"),
+  checked_resize_vector(out.p, n_obs + 1, "parallel LTSA column pointers");
+  std::vector<std::size_t> next(
+      checked_vector_size<std::size_t>(n_obs, "parallel LTSA column counts"),
       0);
-
-  std::vector<double> row_sums(
-      checked_vector_size<double>(n_obs, "parallel LTSA row sums"), 0.0);
-  std::vector<int> row_seen(
-      checked_vector_size<int>(n_obs, "parallel LTSA row markers"), -1);
-  std::vector<int> touched_rows;
-  touched_rows.reserve(1024);
-
   for (std::size_t col = 0; col < n_obs; col++) {
     if (col % 64 == 0) {
       cpp11::check_user_interrupt();
     }
-    const int marker = static_cast<int>(col);
-    touched_rows.clear();
-    for (const CompactEntry &entry : columns[col]) {
-      if (row_seen[entry.row] != marker) {
-        row_seen[entry.row] = marker;
-        row_sums[entry.row] = 0.0;
-        touched_rows.push_back(entry.row);
-      }
-      row_sums[entry.row] += entry.value;
-    }
-
-    std::sort(touched_rows.begin(), touched_rows.end());
-    for (const int row : touched_rows) {
-      const double value = row_sums[row];
-      if (value != 0.0) {
-        checked_append_output(out, {row, value});
+    next[col] += columns[col].size();
+    for (const auto &entry : columns[col]) {
+      if (entry.row != static_cast<int>(col)) {
+        ++next[entry.row];
       }
     }
-    out.p[col + 1] = static_cast<int>(out.i.size());
   }
 
+  std::size_t total = 0;
+  for (std::size_t col = 0; col < n_obs; col++) {
+    const std::size_t count = next[col];
+    if (count > CSC_INT_MAX - total) {
+      cpp11::stop("Too many non-zero slots for a dgCMatrix");
+    }
+    next[col] = total;
+    total += count;
+    out.p[col + 1] = static_cast<int>(total);
+  }
+  checked_resize_vector(out.i, total, "parallel LTSA row indices");
+  checked_resize_vector(out.x, total, "parallel LTSA values");
+
+  // Reduction sorted the unique rows <= col. Mirrored rows > col arrive
+  // afterwards in increasing order as we visit the remaining columns.
+  for (std::size_t col = 0; col < n_obs; col++) {
+    if (col % 64 == 0) {
+      cpp11::check_user_interrupt();
+    }
+    for (const auto &entry : columns[col]) {
+      const auto pos = next[col]++;
+      out.i[pos] = entry.row;
+      out.x[pos] = entry.value;
+      if (entry.row != static_cast<int>(col)) {
+        const auto mirror = next[entry.row]++;
+        out.i[mirror] = static_cast<int>(col);
+        out.x[mirror] = entry.value;
+      }
+    }
+  }
   return out;
-}
-
-SparseComponents finalize_triangular_two_pass_raw(
-    const TriangularSlotPlan &plan, const std::vector<int> &raw_rows,
-    const std::vector<double> &raw_values, std::size_t n_threads) {
-  const std::size_t n_obs = plan.column_counts.size();
-  std::vector<std::vector<CompactEntry>> triangular_columns =
-      reduce_raw_columns_parallel(plan.column_starts, plan.column_counts,
-                                  raw_rows, raw_values, n_obs, n_threads);
-
-  std::vector<std::vector<CompactEntry>> full_columns(
-      checked_vector_size<std::vector<CompactEntry>>(
-          n_obs, "parallel LTSA full column containers"));
-  expand_canonical_columns_to_full(triangular_columns, full_columns);
-
-  return finalize_compact_columns(full_columns);
 }
 
 ParallelWorkerDiagnostics combine_worker_diagnostics(
@@ -372,6 +320,71 @@ void stop_on_parallel_worker_failure(
   }
 }
 
+std::vector<std::vector<CompactEntry>> assemble_triangular_columns(
+    const cpp11::doubles_matrix<> &x, const int *value_ptr,
+    std::size_t n_neighbors, int ndim,
+    std::vector<ParallelWorkerDiagnostics> &worker_diagnostics) {
+  const auto n_obs = static_cast<std::size_t>(x.nrow());
+  const std::size_t effective_threads = worker_diagnostics.size();
+  TriangularSlotPlan slot_plan =
+      assign_triangular_two_pass_slots_flat(value_ptr, n_obs, n_neighbors);
+
+  const std::size_t raw_count = slot_plan.column_starts[n_obs];
+  std::vector<int> raw_rows;
+  std::vector<double> raw_values;
+  checked_resize_vector(raw_rows, raw_count, "raw LTSA row buffer");
+  checked_resize_vector(raw_values, raw_count, "raw LTSA value buffer");
+
+  {
+    const auto offsets = std::move(slot_plan.slot_offsets);
+    const bool use_svd_route =
+        static_cast<std::size_t>(x.ncol()) <= n_neighbors;
+    const double *x_data = REAL(x.data());
+    std::vector<double> row_major_x;
+    const std::vector<double> *row_major_ptr = nullptr;
+    if (!use_svd_route && row_major_copy_within_limit(x)) {
+      try {
+        make_row_major_copy(x_data, n_obs, static_cast<std::size_t>(x.ncol()),
+                            row_major_x);
+        row_major_ptr = &row_major_x;
+      } catch (const std::bad_alloc &) {
+        row_major_x.clear();
+      } catch (const std::length_error &) {
+        row_major_x.clear();
+      }
+    }
+
+    std::vector<ParallelLocalWeightsWorkspace> workspaces;
+    workspaces.reserve(checked_vector_size<ParallelLocalWeightsWorkspace>(
+        effective_threads, "parallel LTSA worker workspaces"));
+    for (std::size_t chunk = 0; chunk < effective_threads; chunk++) {
+      workspaces.emplace_back(n_neighbors, static_cast<std::size_t>(x.ncol()),
+                              ndim, use_svd_route, row_major_ptr != nullptr);
+    }
+
+    ParallelTriangularFillWorker worker{x_data,
+                                        row_major_ptr,
+                                        value_ptr,
+                                        n_obs,
+                                        n_neighbors,
+                                        triangular_pair_count(n_neighbors),
+                                        ndim,
+                                        &slot_plan.column_starts,
+                                        &offsets,
+                                        &raw_rows,
+                                        &raw_values,
+                                        &workspaces,
+                                        &worker_diagnostics};
+
+    pforr::parallel_for_indexed(0, n_obs, worker, effective_threads, 1);
+    cpp11::check_user_interrupt();
+    stop_on_parallel_worker_failure(worker_diagnostics);
+  }
+  return reduce_raw_columns_parallel(slot_plan.column_starts,
+                                     slot_plan.column_counts, raw_rows,
+                                     raw_values, n_obs, effective_threads);
+}
+
 } // namespace
 
 [[cpp11::register]] cpp11::list assemble_local_weights_parallel(
@@ -402,72 +415,19 @@ void stop_on_parallel_worker_failure(
   }
 
   const int *value_ptr = INTEGER(transposed_neighbor_indices.data());
-  TriangularSlotPlan slot_plan =
-      assign_triangular_two_pass_slots_flat(value_ptr, n_obs, n_neighbors);
-
   const std::size_t requested_thread_count =
       static_cast<std::size_t>(requested_threads);
   const std::vector<pforr::IndexRange> obs_ranges = pforr::split_input_range(
       pforr::IndexRange(0, n_obs), requested_thread_count, 1);
   const std::size_t effective_threads = obs_ranges.size();
 
-  const bool use_svd_route = static_cast<std::size_t>(x.ncol()) <= n_neighbors;
-  const double *x_data = REAL(x.data());
-  std::vector<double> row_major_x;
-  const std::vector<double> *row_major_ptr = nullptr;
-  if (!use_svd_route) {
-    if (row_major_copy_within_limit(x)) {
-      try {
-        make_row_major_copy(x_data, n_obs, static_cast<std::size_t>(x.ncol()),
-                            row_major_x);
-        row_major_ptr = &row_major_x;
-      } catch (const std::bad_alloc &) {
-        row_major_x.clear();
-      } catch (const std::length_error &) {
-        row_major_x.clear();
-      }
-    }
-  }
-
   std::vector<ParallelWorkerDiagnostics> worker_diagnostics(
       checked_vector_size<ParallelWorkerDiagnostics>(
           effective_threads, "parallel LTSA worker diagnostics"));
-  std::vector<ParallelLocalWeightsWorkspace> workspaces;
-  workspaces.reserve(checked_vector_size<ParallelLocalWeightsWorkspace>(
-      effective_threads, "parallel LTSA worker workspaces"));
-  for (std::size_t chunk = 0; chunk < effective_threads; chunk++) {
-    workspaces.emplace_back(n_neighbors, static_cast<std::size_t>(x.ncol()),
-                            ndim, use_svd_route, row_major_ptr != nullptr);
-  }
-
-  const std::size_t raw_count = slot_plan.column_starts[n_obs];
-  std::vector<int> raw_rows;
-  std::vector<double> raw_values;
-  checked_resize_vector(raw_rows, raw_count, "raw LTSA row buffer");
-  checked_resize_vector(raw_values, raw_count, "raw LTSA value buffer");
-
-  ParallelTriangularFillWorker worker{x_data,
-                                      row_major_ptr,
-                                      value_ptr,
-                                      n_obs,
-                                      n_neighbors,
-                                      triangular_pair_count(n_neighbors),
-                                      ndim,
-                                      &slot_plan.column_starts,
-                                      &slot_plan.slot_offsets,
-                                      &raw_rows,
-                                      &raw_values,
-                                      &workspaces,
-                                      &worker_diagnostics};
-
-  pforr::parallel_for_indexed(0, n_obs, worker, requested_thread_count, 1);
-  cpp11::check_user_interrupt();
-  stop_on_parallel_worker_failure(worker_diagnostics);
-
-  SparseComponents components = finalize_triangular_two_pass_raw(
-      slot_plan, raw_rows, raw_values, requested_thread_count);
-  ParallelWorkerDiagnostics diagnostics =
-      combine_worker_diagnostics(worker_diagnostics, ndim);
+  SparseComponents components =
+      finalize_triangular_columns(assemble_triangular_columns(
+          x, value_ptr, n_neighbors, ndim, worker_diagnostics));
+  const auto diagnostics = combine_worker_diagnostics(worker_diagnostics, ndim);
 
   // Convert through const references before named_arg's by-value assignment so
   // the R payloads do not overlap temporary copies of the C++ vectors.

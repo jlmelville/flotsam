@@ -19,7 +19,8 @@ ltsa(
   n_assembly_threads = 1,
   verbose = FALSE,
   ...,
-  spectral_dim = ndim
+  spectral_dim = ndim,
+  include_nn = FALSE
 )
 }
 \arguments{
@@ -49,7 +50,12 @@ Slow for large datasets.
 \item A square sparse adjacency matrix from the Matrix package, with the same
 number of neighbors in every row. See "Precomputed neighbor input" for
 the format.
-}}
+}
+
+Both searches center the columns in double precision and apply a
+common scale for extreme ranges before single-precision distance
+calculations. Even exhaustive search can round nearly tied distances
+together. Assembly uses the original data.}
 
 \item{eig_method}{How to carry out the final eigendecomposition. Possible
 values are:
@@ -60,9 +66,9 @@ values are:
 \item \code{"rspectra"} Always use \code{\link[RSpectra:eigs_sym]{RSpectra::eigs_sym()}}. This method can
 report hard backend convergence failures through RSpectra's \code{nconv}
 metadata.
-\item \code{"irlba"} Always use \code{\link[irlba:irlba]{irlba::irlba()}} and post-hoc residual
-diagnostics.
-\item \code{"svdr"} Always use \code{\link[irlba:svdr]{irlba::svdr()}} and post-hoc residual diagnostics.
+\item \code{"irlba"} Use \code{\link[irlba:irlba]{irlba::irlba()}} as an independent iterative cross-check.
+\item \code{"svdr"} Use the experimental randomized \code{\link[irlba:svdr]{irlba::svdr()}} route.
+Check residuals carefully, as it can miss the requested accuracy.
 \item \code{"eig"} or \code{"eigen"} Use the \code{\link[base:eigen]{base::eigen()}} function. This is only
 feasible for small datasets and should be used for diagnostic purposes
 only. Dense \code{"eig"} is the better diagnostic reference when algebraic
@@ -88,7 +94,7 @@ without succeeding.}
 \itemize{
 \item \code{"embedding"} Return the embedding matrix. This is the default.
 \item \code{"result"} Return a list containing the embedding, compact eigenanalysis
-diagnostics, assembly diagnostics, and optionally \code{B}. When
+diagnostics, assembly diagnostics, and optionally \code{B} and \code{nn_idx}. When
 \code{spectral_dim > ndim}, it also contains \code{spectral_embedding} and retained
 block diagnostics in \code{eigen$spectral}.
 \item \code{"B"} Skip final eigenanalysis and return the raw alignment matrix when
@@ -113,8 +119,9 @@ The default is \code{FALSE}. See the "Normalized LTSA" section for details,
 including the behavior of \code{output = "B"}.}
 
 \item{n_threads}{Nonnegative number of threads for nearest-neighbor
-calculation. For reproducibility, set \code{n_threads = 1} (the default). This
-does not control LTSA matrix assembly.}
+calculation. For reproducibility, use \code{set.seed()} and \code{n_threads = 1}
+(the default). An iterative solver can use randomness even with exact
+neighbors. This setting does not control LTSA matrix assembly.}
 
 \item{n_assembly_threads}{Number of threads to use when constructing the LTSA
 alignment matrix \code{B} after nearest neighbors are computed. The default
@@ -134,6 +141,13 @@ operator. It defaults to \code{ndim}. A value greater than \code{ndim} requires
 and the larger block is returned as \code{spectral_embedding}. An expanded
 block can contain at most \code{n - 3} modes so the candidate span can include
 the known null direction and a retained-boundary mode.}
+
+\item{include_nn}{If \code{TRUE} and \code{output = "result"}, return the neighbor
+index matrix as \code{nn_idx}. Pass it back as \code{nn_method} with the same row
+order and \code{include_self} setting. Computed graphs have self first.
+Supplied index matrices retain their order. With \code{include_self = FALSE},
+the returned matrix includes the extra self column. Ignored for other
+output modes.}
 }
 \value{
 With \code{output = "embedding"}, an \code{n} by \code{ndim} embedding matrix. With
@@ -144,7 +158,10 @@ solve information, and \code{assembly} neighbor, rank-deficiency, component,
 route, and thread information. When \code{spectral_dim > ndim},
 \code{spectral_embedding} contains the retained \code{n} by \code{spectral_dim} block,
 \code{eigen} continues to describe the displayed prefix, and \code{eigen$spectral}
-describes the retained block. Both scopes report a scaled boundary gap.
+describes the retained block. Each has its own boundary diagnostics.
+\code{assembly$neighbor_elapsed} times the search backend in seconds, excluding
+input preparation and row processing. It is \code{NA} for supplied graphs.
+\code{nn_idx} is a 1-based integer matrix when \code{include_nn = TRUE}.
 The raw, unnormalized \code{B} is also included when \code{include_B = TRUE}.
 }
 \description{
@@ -163,13 +180,42 @@ requested dimensions cut through an observed near-zero eigenspace, so
 individual coordinates may not be identifiable. With \code{output = "result"},
 set \code{spectral_dim} above \code{ndim} to retain more modes from the same operator
 for subspace-based inspection. Increasing \code{ndim} instead changes the local
-tangent dimension and rebuilds the operator. A positive
-\code{assembly$rank_deficient_count} and
-its \code{assembly$min_local_rank} suggest reconsidering the neighborhoods or
-input. If \code{assembly$component_count} exceeds one, use
+tangent dimension and rebuilds the operator.
+
+A positive \code{assembly$rank_deficient_count} means some neighborhoods
+support fewer than \code{ndim} directions. \code{assembly$min_local_rank} reports
+the smallest retained rank, capped at \code{ndim}. When the feature count
+exceeds \code{n_neighbors}, local PCA uses a Gram matrix. Its eigenvalues
+are squared singular values, so weak directions that a direct SVD
+resolves can fall below the numerical rank threshold.
+If \code{assembly$component_count} exceeds one, use
 \code{assembly$component_sizes} and \code{assembly$component_membership} to reconnect
 the effective-neighborhood graph or analyze its components separately.
 }
+\section{Checking a fit}{
+
+With \code{output = "embedding"}, a warning returns coordinates and an invalid
+solve stops. With \code{output = "result"}, check \code{eigen$status} before using
+the coordinates. An \code{"invalid"} result includes them for inspection only.
+
+A small residual measures the accuracy of a selected eigenpair. An
+iterative solve can still miss a lower mode. When the projected span
+retains its full rank or contains a near-zero mode, \code{ltsa()} can check
+up to \code{eig_k} input columns for a lower-energy direction outside the
+fitted span. Finding one invalidates that block. This limited check can
+miss other directions. Compare a stricter solve on the same graph or
+use \code{eig_method = "eig"} on small inputs.
+
+\code{eigen$diagnostics$scaled_boundary_gap} is the difference between the
+first excluded and last selected Ritz values, divided by the larger of
+one and the estimated largest eigenvalue. \code{scaled_spare_residual} measures
+the residual of that excluded direction on the same scale. Both are
+\code{NA} when there is no spare direction. If its residual exceeds
+\code{resid_tol}, the gap is \code{NA} and the diagnostics warn about that boundary.
+A small gap can make individual coordinates unstable even when the
+embedding is useful. Inspect additional modes with \code{spectral_dim}.
+}
+
 \section{Normalized LTSA}{
 
 Let \code{D = diag(B)}. With \code{normalize = TRUE}, the eigensolve is performed on
@@ -177,7 +223,10 @@ Let \code{D = diag(B)}. With \code{normalize = TRUE}, the eigensolve is performe
 \code{D^(-1/2)}. This solves the generalized eigenproblem \verb{B v = lambda D v}.
 With \code{output = "B"}, this normalized operator is returned directly and
 eigenanalysis is skipped. The optional \code{B} in a detailed result remains the
-raw, unnormalized alignment matrix.
+raw, unnormalized alignment matrix. Normalization requires a positive
+diagonal weight for each observation. An observation can have zero
+weight if it is absent from all local fits or if every fit containing
+it reproduces its unit vector exactly.
 
 Normalized LTSA is a distinct estimator with \code{D}-weighted orthogonality and
 centering constraints. It is not a graph-cut estimator or merely a
@@ -237,7 +286,7 @@ These are the backend controls exposed by \code{ltsa()}; other arguments accepte
 by the underlying packages are not automatically available. Values for the
 listed controls are passed to the selected backend unchanged.
 
-\code{resid_tol} and \code{gap_tol} set diagnostic thresholds for candidate residuals
+\code{resid_tol} and \code{gap_tol} set diagnostic thresholds for scaled Ritz residuals
 and the Ritz boundary gap. They default to \code{1e-5} and \code{1e-4}, respectively.
 They are accepted for every eigensolver mode and do not affect backend
 selection.
@@ -254,7 +303,7 @@ backend actually used (\code{"dense_eigen"}, \code{"rspectra"}, \code{"irlba"}, 
 
 \examples{
 # The default return is the embedding matrix.
-small_iris <- iris[1:75, 1:4]
+small_iris <- iris[51:150, 1:4]
 iris_embedding <- ltsa(
   small_iris,
   n_neighbors = 12,
@@ -267,12 +316,19 @@ iris_result <- ltsa(
   n_neighbors = 12,
   nn_method = "exact",
   eig_k = 8,
+  include_nn = TRUE,
   output = "result"
 )
 iris_result$eigen$status
 iris_result$eigen$messages
 iris_result$eigen$method
 iris_result$eigen$backend$name
+iris_result$eigen$diagnostics
+normalized <- ltsa(
+  small_iris,
+  nn_method = iris_result$nn_idx,
+  normalize = TRUE
+)
 
 # Retain extra modes without changing the local tangent dimension.
 iris_block <- ltsa(

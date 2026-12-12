@@ -93,7 +93,11 @@ expect_public_result <- function(
   expect_true(is.list(result$eigen$backend))
   expect_named(
     result$eigen$diagnostics,
-    "near_zero_block_truncated",
+    c(
+      "near_zero_block_truncated",
+      "scaled_boundary_gap",
+      "scaled_spare_residual"
+    ),
     ignore.order = TRUE
   )
   expect_type(result$eigen$diagnostics$near_zero_block_truncated, "logical")

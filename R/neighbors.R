@@ -51,6 +51,17 @@ sparse_neighbor_indices <- function(graph) {
   cbind(seq_len(nrow(graph)), nn_idx)
 }
 
+# rnndescent works in single precision. Subtract the midpoint before conversion
+# and leave headroom for squared distances without changing relative scales.
+condition_search_input <- function(X) {
+  X <- center_input_columns(X)
+  radius <- max(-min(X), max(X))
+  if (radius > 0 && (radius < 2^-32 || radius > 2^32)) {
+    X <- X / radius
+  }
+  X
+}
+
 prepare_neighbors <- function(
   X,
   n_neighbors,
@@ -95,14 +106,14 @@ prepare_neighbors <- function(
     verbose = verbose
   )
   nn_args <- list(
-    data = X,
+    data = condition_search_input(X),
     k = as.integer(min(as.double(n_neighbors) + 1, nrow(X))),
     n_threads = n_threads,
     verbose = FALSE
   )
-  elapsed <- system.time({
-    nn <- do.call(nn_fun, nn_args)
-  })[["elapsed"]]
+  start <- proc.time()[["elapsed"]]
+  nn <- do.call(nn_fun, nn_args)
+  elapsed <- proc.time()[["elapsed"]] - start
   nn_idx <- canonicalize_computed_neighbors(
     nn_idx = nn$idx,
     nn_dist = nn$dist,
@@ -130,10 +141,9 @@ canonicalize_computed_neighbors <- function(
   canonical_idx <- matrix(NA_integer_, nrow = n_obs, ncol = row_width)
 
   for (row in seq_len(n_obs)) {
-    if (
-      anyNA(nn_idx[row, ]) ||
-        any(nn_idx[row, ] < 1L | nn_idx[row, ] > n_obs)
-    ) {
+    idx <- nn_idx[row, ]
+    distance <- nn_dist[row, ]
+    if (anyNA(idx) || any(idx < 1L | idx > n_obs)) {
       stop(
         "Computed nearest-neighbor row ",
         row,
@@ -141,8 +151,24 @@ canonicalize_computed_neighbors <- function(
         call. = FALSE
       )
     }
-    candidate_order <- order(nn_dist[row, ], nn_idx[row, ], na.last = TRUE)
-    nonself_idx <- nn_idx[row, candidate_order]
+    if (any(!is.finite(distance))) {
+      stop(
+        "Computed nearest-neighbor row ",
+        row,
+        " contains a non-finite distance",
+        call. = FALSE
+      )
+    }
+    if (
+      idx[1L] == row &&
+        length(idx) >= row_width &&
+        !anyDuplicated(idx) &&
+        !is.unsorted(distance, strictly = TRUE)
+    ) {
+      canonical_idx[row, ] <- idx[seq_len(row_width)]
+      next
+    }
+    nonself_idx <- idx[order(distance, idx)]
     nonself_idx <- unique(nonself_idx[nonself_idx != row])
 
     if (length(nonself_idx) < nonself_count) {
@@ -156,7 +182,7 @@ canonicalize_computed_neighbors <- function(
       )
     }
 
-    canonical_idx[row, ] <- c(row, head(nonself_idx, nonself_count))
+    canonical_idx[row, ] <- c(row, nonself_idx[seq_len(nonself_count)])
   }
 
   storage.mode(canonical_idx) <- "integer"

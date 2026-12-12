@@ -341,6 +341,67 @@ test_that("Ritz driver accepts minimum eig_k equal to ndim plus one", {
   expect_identical(res$eigen$rank, 2L)
   expect_identical(res$eigen$status, "warning")
   expect_true(any(grepl("no spare boundary", res$eigen$messages)))
+  expect_true(is.na(res$eigen$diagnostics$scaled_spare_residual))
+  expect_true(is.na(res$eigen$diagnostics$scaled_boundary_gap))
+})
+
+test_that("missing lower modes and missing constant coverage are distinct", {
+  problem <- synthetic_eigenproblem(c(0, 0, 0, 1, 2, 3))
+  solve <- function(cols) {
+    fixture <- synthetic_candidate_provider_factory(
+      problem,
+      cols = function(eig_k) cols
+    )
+    flotsam:::solve_with_ritz(
+      problem$matrix,
+      ndim = 2L,
+      provider = fixture$provider,
+      eig_k = 4L,
+      X = problem$basis[, 2:3]
+    )$eigen
+  }
+  missed <- solve(c(1L, 2L, 4L, 5L))
+  expect_lt(max(missed$residuals), 1e-12)
+  expect_identical(missed$status, "invalid")
+  expect_error(flotsam:::signal_eigen_status(missed), "lower energy")
+  expect_identical(solve(2:5)$status, "ok")
+})
+
+test_that("an inaccurate spare cannot establish either boundary gap", {
+  problem <- synthetic_eigenproblem(c(0, 0.1, 0.2, 0.3, 0.4, 1, 2, 3))
+  for (dim in 2:3) {
+    # A small remainder of the approximate null vector survives projection.
+    basis <- problem$basis
+    basis[, 1L] <- basis[, 1L] + 1e-6 * (basis[, 6L] + basis[, 7L])
+    cols <- if (dim == 2L) 1:3 else c(1:4, 8L)
+    provider <- function(...) {
+      flotsam:::new_eigen_candidates(
+        basis[, cols],
+        "synthetic",
+        lambda_max = 3
+      )
+    }
+    res <- flotsam:::solve_with_ritz(
+      problem$matrix,
+      ndim = 2L,
+      spectral_dim = dim,
+      provider = provider,
+      eig_k = length(cols)
+    )
+    if (dim == 3L) {
+      expect_identical(res$eigen$status, "ok")
+      expect_equal(
+        res$eigen$diagnostics$scaled_spare_residual,
+        res$spectral_eigen$residuals[3]
+      )
+    }
+    scope <- if (dim == 2L) res$eigen else res$spectral_eigen
+    expect_identical(scope$status, "warning")
+    expect_lt(max(scope$residuals), 1e-10)
+    expect_gt(scope$diagnostics$scaled_spare_residual, 0.1)
+    expect_true(is.na(scope$diagnostics$scaled_boundary_gap))
+    expect_true(any(grepl("unreliable", scope$messages)))
+  }
 })
 
 test_that("eig_k validation rejects values below ndim plus one", {
@@ -447,7 +508,11 @@ test_that("Ritz diagnostics use compact solver-neutral shape", {
   expect_identical(res$eigen$backend$name, "synthetic")
   expect_named(
     res$eigen$diagnostics,
-    "near_zero_block_truncated"
+    c(
+      "near_zero_block_truncated",
+      "scaled_boundary_gap",
+      "scaled_spare_residual"
+    )
   )
   expect_false(any(c("attempts", "acceptance", "ritz") %in% names(res)))
 })
