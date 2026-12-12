@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flotsam</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9003</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9004</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -39,6 +39,16 @@
       <small>Source: <a href="https://github.com/jlmelville/flotsam/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.0.0.9004" id="flotsam-0009004">flotsam 0.0.0.9004<a class="anchor" aria-label="anchor" href="#flotsam-0009004"></a></h2>
+<ul><li>Normalization now detects zero diagonal weights caused by unit leverage, even when subtraction rounds a zero to a small positive number. The error identifies the first affected observation.</li>
+<li>Use <code>include_nn = TRUE</code> with <code>output = "result"</code> to keep the neighbor indices. Pass <code>fit$nn_idx</code> to <code>nn_method</code> to reuse the same graph.</li>
+<li>Both computed neighbor methods now center the search data in double precision and rescale extreme ranges to reduce precision loss. This can change which tied neighbors are selected. Supplied graphs are unchanged.</li>
+<li>Neighbor search no longer forces garbage collection. Processing sorted neighbor rows and validating precomputed graphs take less work.</li>
+<li>Parallel assembly releases temporary storage earlier and writes directly to the final sparse matrix. Both assembly routes skip unused local weights. Ordinary LTSA also avoids rebuilding an already symmetric matrix.</li>
+<li>Iterative fits now check for missing dimensions even when all selected residuals are small. If the check finds a lower-energy direction outside the embedding, <code><a href="../reference/ltsa.html">ltsa()</a></code> stops with an error by default. With <code>output = "result"</code>, it returns <code>"invalid"</code> in <code>eigen$status</code>.</li>
+<li>Detailed results now report <code>scaled_boundary_gap</code> and <code>scaled_spare_residual</code> under <code>eigen$diagnostics</code> even without an expanded spectral block. An inaccurate spare direction makes the corresponding gap unavailable (<code>NA</code>) and triggers a warning for that boundary.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.0.0.9003" id="flotsam-0009003">flotsam 0.0.0.9003<a class="anchor" aria-label="anchor" href="#flotsam-0009003"></a></h2>
 <ul><li>

@@ -21,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flotsam</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9003</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9004</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -83,10 +83,10 @@ worked examples of interpreting extra modes.</p>
 <h2 id="start-with-the-result-object">Start with the Result Object<a class="anchor" aria-label="anchor" href="#start-with-the-result-object"></a>
 </h2>
 <p>Request <code>output = "result"</code>, then inspect status and
-messages before tuning anything. This deterministic Swiss-roll example
-uses exact neighbors to remove neighbor-search randomness and retains
-two extra modes so both the displayed and retained boundaries are
-available.</p>
+messages before tuning anything. The detailed result keeps the
+coordinates even when the solve is invalid, so use those coordinates for
+diagnosis only. This Swiss-roll example uses exact neighbors, seeds the
+iterative solver, and saves the graph for later comparisons.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">20260825</span><span class="op">)</span></span>
 <span><span class="va">n</span> <span class="op">&lt;-</span> <span class="fl">1000</span></span>
@@ -106,13 +106,18 @@ available.</p>
 <span>  eig_method <span class="op">=</span> <span class="st">"rspectra"</span>,</span>
 <span>  eig_k <span class="op">=</span> <span class="fl">16</span>,</span>
 <span>  output <span class="op">=</span> <span class="st">"result"</span>,</span>
+<span>  include_nn <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  spectral_dim <span class="op">=</span> <span class="fl">4</span>,</span>
 <span>  n_threads <span class="op">=</span> <span class="fl">1</span>,</span>
 <span>  n_assembly_threads <span class="op">=</span> <span class="fl">1</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <p>The displayed <code>ndim</code> prefix and the retained
 <code>spectral_dim</code> block have separate status, messages, and
-boundary gaps.</p>
+boundary gaps. Each gap depends on the first direction outside that
+block. If that direction is missing or its scaled residual exceeds
+<code>resid_tol</code>, the gap is <code>NA</code>. Check
+<code>scaled_spare_residual</code> to distinguish the two cases. The
+selected directions can still be accurate.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  scope <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"displayed"</span>, <span class="st">"retained"</span><span class="op">)</span>,</span>
@@ -138,8 +143,8 @@ boundary gaps.</p>
 <span>  <span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt;       scope  status boundary_gap max_scaled_residual</span></span>
-<span><span class="co">#&gt; 1 displayed warning   1.2355e-06          4.4734e-07</span></span>
-<span><span class="co">#&gt; 2  retained warning   2.9753e-05          4.4734e-07</span></span>
+<span><span class="co">#&gt; 1 displayed warning   1.2355e-06          4.4733e-07</span></span>
+<span><span class="co">#&gt; 2  retained warning   2.9753e-05          4.4733e-07</span></span>
 <span></span>
 <span><span class="va">diagnostic_fit</span><span class="op">$</span><span class="va">eigen</span><span class="op">$</span><span class="va">messages</span></span>
 <span><span class="co">#&gt; [1] "Weak Ritz boundary gap after the selected block: 1.235e-06 &lt; 1e-04."</span></span>
@@ -183,13 +188,19 @@ rather than changing <code>ndim</code> and rebuilding it.</p>
 </tr></thead>
 <tbody>
 <tr class="odd">
-<td>Backend failure, <code>status = "invalid"</code>, or a residual
-message</td>
-<td>The candidate solve is not accurate enough</td>
-<td>Name the backend explicitly and adjust its convergence controls; use
-dense <code>"eig"</code> as a small-data reference</td>
+<td>Backend failure or <code>status = "invalid"</code>
+</td>
+<td>The solve failed its accuracy checks or missed a lower
+direction</td>
+<td>Compare a stricter solve on the same graph or use dense
+<code>"eig"</code> on small inputs</td>
 </tr>
 <tr class="even">
+<td>Unavailable gap or a large spare residual</td>
+<td>The next direction is missing or inaccurate</td>
+<td>Increase <code>eig_k</code> and check the boundary again</td>
+</tr>
+<tr class="odd">
 <td>Weak displayed gap or
 <code>near_zero_block_truncated = TRUE</code>
 </td>
@@ -198,13 +209,13 @@ dense <code>"eig"</code> as a small-data reference</td>
 <code>spectral_dim</code>, and interpret the span rather than individual
 coordinates</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>assembly$component_count &gt; 1</code></td>
 <td>Effective neighborhoods form disconnected groups</td>
 <td>Increase or revise neighborhood construction, or analyze the
 components separately</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Positive <code>rank_deficient_count</code>
 </td>
 <td>Some neighborhoods cannot support the requested local tangent
@@ -213,7 +224,7 @@ rank</td>
 <code>n_neighbors</code> or <code>ndim</code>
 </td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Clean structural and solver diagnostics, but localized or collapsed
 coordinates</td>
 <td>The estimator or selected span may not match the intended
@@ -366,8 +377,11 @@ use the known latent coordinates of this generated surface.</p>
 <p>If residuals or a hard backend failure point to solver accuracy,
 select the backend explicitly before passing its controls:</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">strict_fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/ltsa.html">ltsa</a></span><span class="op">(</span></span>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">20260825</span><span class="op">)</span></span>
+<span><span class="va">strict_fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/ltsa.html">ltsa</a></span><span class="op">(</span></span>
 <span>  <span class="va">swiss_roll</span>,</span>
+<span>  nn_method <span class="op">=</span> <span class="va">diagnostic_fit</span><span class="op">$</span><span class="va">nn_idx</span>,</span>
+<span>  spectral_dim <span class="op">=</span> <span class="fl">4</span>,</span>
 <span>  eig_method <span class="op">=</span> <span class="st">"rspectra"</span>,</span>
 <span>  eig_k <span class="op">=</span> <span class="fl">16</span>,</span>
 <span>  output <span class="op">=</span> <span class="st">"result"</span>,</span>
@@ -375,6 +389,9 @@ select the backend explicitly before passing its controls:</p>
 <span>  maxitr <span class="op">=</span> <span class="fl">5000</span>,</span>
 <span>  ncv <span class="op">=</span> <span class="fl">40</span></span>
 <span><span class="op">)</span></span></code></pre></div>
+<p>Reusing <code>diagnostic_fit$nn_idx</code> keeps the neighborhoods
+fixed. Keep the row order and <code>include_self</code> setting the same
+when passing indices to another fit.</p>
 <p>The package default <code>tol = 1e-6</code> is looser than RSpectra’s
 own default. Moving from <code>1e-6</code> to <code>1e-8</code> is
 therefore <strong>tightening</strong> the tolerance. If that stricter
@@ -406,7 +423,10 @@ another backend are rejected.</p>
 <code>"eigen"</code> alias) computes the full dense eigensystem and
 provides a useful eigenvalue or eigenspace reference. It is too
 expensive for large datasets, and repeated eigenspaces still make
-individual eigenvectors non-unique.</p>
+individual eigenvectors non-unique. For larger problems start with
+RSpectra and use <code>"irlba"</code> for an independent cross-check.
+Treat the randomized <code>"svdr"</code> route as experimental and check
+the residuals before interpreting its coordinates.</p>
 </div>
 <div class="section level2">
 <h2 id="why-eig_k-can-matter">Why <code>eig_k</code> Can Matter<a class="anchor" aria-label="anchor" href="#why-eig_k-can-matter"></a>
@@ -423,6 +443,15 @@ or rotated vectors already present in that span, but it cannot recover
 an entirely missing direction. That is why a wider <code>eig_k</code>
 can change a result even when the requested <code>ndim</code> is
 unchanged.</p>
+<p>Even a tiny residual can belong to the wrong eigenpair. When all
+candidate directions survive projection or the span contains a near-zero
+mode, <code>flotsam</code> checks for a better direction using up to
+<code>eig_k</code> input columns. It removes the constant and the fitted
+block in solver coordinates and tests the largest remaining column. If
+its energy is clearly below that of the last selected direction,
+replacing that direction would improve the fit. This makes the block
+invalid. Passing this limited check cannot guarantee that every lower
+mode was found.</p>
 <p>With <code>eig_method = "auto"</code>, <code>flotsam</code> uses
 dense <code><a href="https://rdrr.io/r/base/eigen.html" class="external-link">base::eigen()</a></code> when the input is small or the
 candidate request is a large fraction of the sample count; otherwise it

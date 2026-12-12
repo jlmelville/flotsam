@@ -9,7 +9,7 @@ for dimensionality reduction."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">flotsam</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9003</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9004</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -64,7 +64,8 @@ for dimensionality reduction.</p>
 <span>  n_assembly_threads <span class="op">=</span> <span class="fl">1</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  <span class="va">...</span>,</span>
-<span>  spectral_dim <span class="op">=</span> <span class="va">ndim</span></span>
+<span>  spectral_dim <span class="op">=</span> <span class="va">ndim</span>,</span>
+<span>  include_nn <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -103,7 +104,10 @@ Slow for large datasets.</p></li>
 <li><p>A square sparse adjacency matrix from the Matrix package, with the same
 number of neighbors in every row. See "Precomputed neighbor input" for
 the format.</p></li>
-</ul></dd>
+</ul><p>Both searches center the columns in double precision and apply a
+common scale for extreme ranges before single-precision distance
+calculations. Even exhaustive search can round nearly tied distances
+together. Assembly uses the original data.</p></dd>
 
 
 <dt id="arg-eig-method">eig_method<a class="anchor" aria-label="anchor" href="#arg-eig-method"></a></dt>
@@ -114,9 +118,9 @@ values are:</p><ul><li><p><code>"auto"</code> Use dense <code><a href="https://r
 <li><p><code>"rspectra"</code> Always use <code><a href="https://rdrr.io/pkg/RSpectra/man/eigs.html" class="external-link">RSpectra::eigs_sym()</a></code>. This method can
 report hard backend convergence failures through RSpectra's <code>nconv</code>
 metadata.</p></li>
-<li><p><code>"irlba"</code> Always use <code><a href="https://rdrr.io/pkg/irlba/man/irlba.html" class="external-link">irlba::irlba()</a></code> and post-hoc residual
-diagnostics.</p></li>
-<li><p><code>"svdr"</code> Always use <code><a href="https://rdrr.io/pkg/irlba/man/svdr.html" class="external-link">irlba::svdr()</a></code> and post-hoc residual diagnostics.</p></li>
+<li><p><code>"irlba"</code> Use <code><a href="https://rdrr.io/pkg/irlba/man/irlba.html" class="external-link">irlba::irlba()</a></code> as an independent iterative cross-check.</p></li>
+<li><p><code>"svdr"</code> Use the experimental randomized <code><a href="https://rdrr.io/pkg/irlba/man/svdr.html" class="external-link">irlba::svdr()</a></code> route.
+Check residuals carefully, as it can miss the requested accuracy.</p></li>
 <li><p><code>"eig"</code> or <code>"eigen"</code> Use the <code><a href="https://rdrr.io/r/base/eigen.html" class="external-link">base::eigen()</a></code> function. This is only
 feasible for small datasets and should be used for diagnostic purposes
 only. Dense <code>"eig"</code> is the better diagnostic reference when algebraic
@@ -144,7 +148,7 @@ without succeeding.</p></dd>
 <dt id="arg-output">output<a class="anchor" aria-label="anchor" href="#arg-output"></a></dt>
 <dd><p>What to return:</p><ul><li><p><code>"embedding"</code> Return the embedding matrix. This is the default.</p></li>
 <li><p><code>"result"</code> Return a list containing the embedding, compact eigenanalysis
-diagnostics, assembly diagnostics, and optionally <code>B</code>. When
+diagnostics, assembly diagnostics, and optionally <code>B</code> and <code>nn_idx</code>. When
 <code>spectral_dim &gt; ndim</code>, it also contains <code>spectral_embedding</code> and retained
 block diagnostics in <code>eigen$spectral</code>.</p></li>
 <li><p><code>"B"</code> Skip final eigenanalysis and return the raw alignment matrix when
@@ -177,8 +181,9 @@ including the behavior of <code>output = "B"</code>.</p></dd>
 
 <dt id="arg-n-threads">n_threads<a class="anchor" aria-label="anchor" href="#arg-n-threads"></a></dt>
 <dd><p>Nonnegative number of threads for nearest-neighbor
-calculation. For reproducibility, set <code>n_threads = 1</code> (the default). This
-does not control LTSA matrix assembly.</p></dd>
+calculation. For reproducibility, use <code><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed()</a></code> and <code>n_threads = 1</code>
+(the default). An iterative solver can use randomness even with exact
+neighbors. This setting does not control LTSA matrix assembly.</p></dd>
 
 
 <dt id="arg-n-assembly-threads">n_assembly_threads<a class="anchor" aria-label="anchor" href="#arg-n-assembly-threads"></a></dt>
@@ -207,6 +212,15 @@ and the larger block is returned as <code>spectral_embedding</code>. An expanded
 block can contain at most <code>n - 3</code> modes so the candidate span can include
 the known null direction and a retained-boundary mode.</p></dd>
 
+
+<dt id="arg-include-nn">include_nn<a class="anchor" aria-label="anchor" href="#arg-include-nn"></a></dt>
+<dd><p>If <code>TRUE</code> and <code>output = "result"</code>, return the neighbor
+index matrix as <code>nn_idx</code>. Pass it back as <code>nn_method</code> with the same row
+order and <code>include_self</code> setting. Computed graphs have self first.
+Supplied index matrices retain their order. With <code>include_self = FALSE</code>,
+the returned matrix includes the extra self column. Ignored for other
+output modes.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -218,7 +232,10 @@ solve information, and <code>assembly</code> neighbor, rank-deficiency, componen
 route, and thread information. When <code>spectral_dim &gt; ndim</code>,
 <code>spectral_embedding</code> contains the retained <code>n</code> by <code>spectral_dim</code> block,
 <code>eigen</code> continues to describe the displayed prefix, and <code>eigen$spectral</code>
-describes the retained block. Both scopes report a scaled boundary gap.
+describes the retained block. Each has its own boundary diagnostics.
+<code>assembly$neighbor_elapsed</code> times the search backend in seconds, excluding
+input preparation and row processing. It is <code>NA</code> for supplied graphs.
+<code>nn_idx</code> is a 1-based integer matrix when <code>include_nn = TRUE</code>.
 The raw, unnormalized <code>B</code> is also included when <code>include_B = TRUE</code>.</p>
     </div>
     <div class="section level2">
@@ -233,12 +250,39 @@ requested dimensions cut through an observed near-zero eigenspace, so
 individual coordinates may not be identifiable. With <code>output = "result"</code>,
 set <code>spectral_dim</code> above <code>ndim</code> to retain more modes from the same operator
 for subspace-based inspection. Increasing <code>ndim</code> instead changes the local
-tangent dimension and rebuilds the operator. A positive
-<code>assembly$rank_deficient_count</code> and
-its <code>assembly$min_local_rank</code> suggest reconsidering the neighborhoods or
-input. If <code>assembly$component_count</code> exceeds one, use
+tangent dimension and rebuilds the operator.</p>
+<p>A positive <code>assembly$rank_deficient_count</code> means some neighborhoods
+support fewer than <code>ndim</code> directions. <code>assembly$min_local_rank</code> reports
+the smallest retained rank, capped at <code>ndim</code>. When the feature count
+exceeds <code>n_neighbors</code>, local PCA uses a Gram matrix. Its eigenvalues
+are squared singular values, so weak directions that a direct SVD
+resolves can fall below the numerical rank threshold.
+If <code>assembly$component_count</code> exceeds one, use
 <code>assembly$component_sizes</code> and <code>assembly$component_membership</code> to reconnect
 the effective-neighborhood graph or analyze its components separately.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="checking-a-fit">Checking a fit<a class="anchor" aria-label="anchor" href="#checking-a-fit"></a></h2>
+
+
+<p>With <code>output = "embedding"</code>, a warning returns coordinates and an invalid
+solve stops. With <code>output = "result"</code>, check <code>eigen$status</code> before using
+the coordinates. An <code>"invalid"</code> result includes them for inspection only.</p>
+<p>A small residual measures the accuracy of a selected eigenpair. An
+iterative solve can still miss a lower mode. When the projected span
+retains its full rank or contains a near-zero mode, <code>ltsa()</code> can check
+up to <code>eig_k</code> input columns for a lower-energy direction outside the
+fitted span. Finding one invalidates that block. This limited check can
+miss other directions. Compare a stricter solve on the same graph or
+use <code>eig_method = "eig"</code> on small inputs.</p>
+<p><code>eigen$diagnostics$scaled_boundary_gap</code> is the difference between the
+first excluded and last selected Ritz values, divided by the larger of
+one and the estimated largest eigenvalue. <code>scaled_spare_residual</code> measures
+the residual of that excluded direction on the same scale. Both are
+<code>NA</code> when there is no spare direction. If its residual exceeds
+<code>resid_tol</code>, the gap is <code>NA</code> and the diagnostics warn about that boundary.
+A small gap can make individual coordinates unstable even when the
+embedding is useful. Inspect additional modes with <code>spectral_dim</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="normalized-ltsa">Normalized LTSA<a class="anchor" aria-label="anchor" href="#normalized-ltsa"></a></h2>
@@ -249,7 +293,10 @@ the effective-neighborhood graph or analyze its components separately.</p>
 <code>D^(-1/2)</code>. This solves the generalized eigenproblem <code>B v = lambda D v</code>.
 With <code>output = "B"</code>, this normalized operator is returned directly and
 eigenanalysis is skipped. The optional <code>B</code> in a detailed result remains the
-raw, unnormalized alignment matrix.</p>
+raw, unnormalized alignment matrix. Normalization requires a positive
+diagonal weight for each observation. An observation can have zero
+weight if it is absent from all local fits or if every fit containing
+it reproduces its unit vector exactly.</p>
 <p>Normalized LTSA is a distinct estimator with <code>D</code>-weighted orthogonality and
 centering constraints. It is not a graph-cut estimator or merely a
 conditioning route to ordinary LTSA.</p>
@@ -300,7 +347,7 @@ See <a href="https://rdrr.io/pkg/irlba/man/irlba.html" class="external-link">irl
 </ul><p>These are the backend controls exposed by <code>ltsa()</code>; other arguments accepted
 by the underlying packages are not automatically available. Values for the
 listed controls are passed to the selected backend unchanged.</p>
-<p><code>resid_tol</code> and <code>gap_tol</code> set diagnostic thresholds for candidate residuals
+<p><code>resid_tol</code> and <code>gap_tol</code> set diagnostic thresholds for scaled Ritz residuals
 and the Ritz boundary gap. They default to <code>1e-5</code> and <code>1e-4</code>, respectively.
 They are accepted for every eigensolver mode and do not affect backend
 selection.
@@ -328,13 +375,12 @@ On the Equivalence of HLLE and LTSA.
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># The default return is the embedding matrix.</span></span></span>
-<span class="r-in"><span><span class="va">small_iris</span> <span class="op">&lt;-</span> <span class="va">iris</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">75</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">4</span><span class="op">]</span></span></span>
+<span class="r-in"><span><span class="va">small_iris</span> <span class="op">&lt;-</span> <span class="va">iris</span><span class="op">[</span><span class="fl">51</span><span class="op">:</span><span class="fl">150</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">4</span><span class="op">]</span></span></span>
 <span class="r-in"><span><span class="va">iris_embedding</span> <span class="op">&lt;-</span> <span class="fu">ltsa</span><span class="op">(</span></span></span>
 <span class="r-in"><span>  <span class="va">small_iris</span>,</span></span>
 <span class="r-in"><span>  n_neighbors <span class="op">=</span> <span class="fl">12</span>,</span></span>
 <span class="r-in"><span>  nn_method <span class="op">=</span> <span class="st">"exact"</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The effective-neighborhood co-membership graph has 2 disconnected components (sizes: 50, 25). Inspect output = "result" component diagnostics and increase n_neighbors or revise neighbor construction so effective neighborhoods overlap.</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Request compact eigenanalysis and assembly diagnostics.</span></span></span>
 <span class="r-in"><span><span class="va">iris_result</span> <span class="op">&lt;-</span> <span class="fu">ltsa</span><span class="op">(</span></span></span>
@@ -342,6 +388,7 @@ On the Equivalence of HLLE and LTSA.
 <span class="r-in"><span>  n_neighbors <span class="op">=</span> <span class="fl">12</span>,</span></span>
 <span class="r-in"><span>  nn_method <span class="op">=</span> <span class="st">"exact"</span>,</span></span>
 <span class="r-in"><span>  eig_k <span class="op">=</span> <span class="fl">8</span>,</span></span>
+<span class="r-in"><span>  include_nn <span class="op">=</span> <span class="cn">TRUE</span>,</span></span>
 <span class="r-in"><span>  output <span class="op">=</span> <span class="st">"result"</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">iris_result</span><span class="op">$</span><span class="va">eigen</span><span class="op">$</span><span class="va">status</span></span></span>
@@ -352,6 +399,21 @@ On the Equivalence of HLLE and LTSA.
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "auto"</span>
 <span class="r-in"><span><span class="va">iris_result</span><span class="op">$</span><span class="va">eigen</span><span class="op">$</span><span class="va">backend</span><span class="op">$</span><span class="va">name</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "dense_eigen"</span>
+<span class="r-in"><span><span class="va">iris_result</span><span class="op">$</span><span class="va">eigen</span><span class="op">$</span><span class="va">diagnostics</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $near_zero_block_truncated</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $scaled_boundary_gap</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.003211005</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $scaled_spare_residual</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 5.474581e-16</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-in"><span><span class="va">normalized</span> <span class="op">&lt;-</span> <span class="fu">ltsa</span><span class="op">(</span></span></span>
+<span class="r-in"><span>  <span class="va">small_iris</span>,</span></span>
+<span class="r-in"><span>  nn_method <span class="op">=</span> <span class="va">iris_result</span><span class="op">$</span><span class="va">nn_idx</span>,</span></span>
+<span class="r-in"><span>  normalize <span class="op">=</span> <span class="cn">TRUE</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Retain extra modes without changing the local tangent dimension.</span></span></span>
 <span class="r-in"><span><span class="va">iris_block</span> <span class="op">&lt;-</span> <span class="fu">ltsa</span><span class="op">(</span></span></span>
@@ -364,11 +426,11 @@ On the Equivalence of HLLE and LTSA.
 <span class="r-in"><span>  spectral_dim <span class="op">=</span> <span class="fl">4</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/dim.html" class="external-link">dim</a></span><span class="op">(</span><span class="va">iris_block</span><span class="op">$</span><span class="va">spectral_embedding</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 75  4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 100   4</span>
 <span class="r-in"><span><span class="va">iris_block</span><span class="op">$</span><span class="va">eigen</span><span class="op">$</span><span class="va">diagnostics</span><span class="op">$</span><span class="va">scaled_boundary_gap</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.0004569672</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.003211005</span>
 <span class="r-in"><span><span class="va">iris_block</span><span class="op">$</span><span class="va">eigen</span><span class="op">$</span><span class="va">spectral</span><span class="op">$</span><span class="va">diagnostics</span><span class="op">$</span><span class="va">scaled_boundary_gap</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.003888995</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.001520152</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Return the raw LTSA alignment matrix.</span></span></span>
 <span class="r-in"><span><span class="va">iris_B</span> <span class="op">&lt;-</span> <span class="fu">ltsa</span><span class="op">(</span></span></span>
@@ -378,7 +440,7 @@ On the Equivalence of HLLE and LTSA.
 <span class="r-in"><span>  output <span class="op">=</span> <span class="st">"B"</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/dim.html" class="external-link">dim</a></span><span class="op">(</span><span class="va">iris_B</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 75 75</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 100 100</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

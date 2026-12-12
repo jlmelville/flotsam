@@ -21,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flotsam</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9003</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9004</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -455,8 +455,12 @@ formula applies with a <span class="math inline">k \times r</span>
 matrix <span class="math inline">U_i</span> and an <span class="math inline">r \times d</span> coefficient matrix <span class="math inline">A_i</span>. With <code>output = "result"</code>,
 <code>assembly$rank_deficient_count</code> and
 <code>assembly$min_local_rank</code> tell you how often this happened
-and the smallest local rank. These are reasons to reconsider the tangent
-dimension or neighborhoods before interpreting the embedding.</p>
+and the smallest retained rank, capped at <code>ndim</code>. When the
+number of features exceeds <code>n_neighbors</code>, local PCA uses a
+Gram matrix. Its eigenvalues are squared singular values, so a weak
+direction resolved by direct SVD can fall below the numerical cutoff on
+this route. Reconsider the tangent dimension or neighborhoods if many
+local fits lose rank.</p>
 <div class="section level3">
 <h3 id="are-you-your-own-neighbor">Are you your own neighbor?<a class="anchor" aria-label="anchor" href="#are-you-your-own-neighbor"></a>
 </h3>
@@ -600,7 +604,10 @@ threads change how the work is carried out, with one qualification:
 multithreaded approximate neighbor search need not produce exactly the
 same graph on each run, so the embedding can change too. If you are
 comparing settings, reusing a precomputed graph removes that source of
-variation.</p>
+variation. Use <code>output = "result"</code> and
+<code>include_nn = TRUE</code> to save the indices, then pass
+<code>nn_method = fit$nn_idx</code> to the next fit with the same row
+order and <code>include_self</code> setting.</p>
 <p>The <a href="numerical-diagnostics.html#threading-and-cross-implementation-checks">threading
 guidance</a> also covers what happens when BLAS wants to use several
 cores at the same time as the assembly code. More threads aren’t

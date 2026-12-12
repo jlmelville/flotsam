@@ -23,7 +23,7 @@
 
     <a class="navbar-brand me-2" href="index.html">flotsam</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9003</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9004</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -73,8 +73,8 @@
 <div class="section level2">
 <h2 id="input-and-neighborhoods">Input and neighborhoods<a class="anchor" aria-label="anchor" href="#input-and-neighborhoods"></a>
 </h2>
-<p><code><a href="reference/ltsa.html">ltsa()</a></code> accepts a numeric matrix or a data frame; non-numeric data-frame columns are ignored. The size of the k-nearest neighbor graph that determines neighborhood size is controlled by <code>n_neighbors</code> and must be at least <code>ndim + 2</code>. By default, approximate nearest neighbor search is carried out, which has a stochastic component, so for reproducibility use <code>set.seed</code> and set <code>n_threads = 1</code> or use <code>nn_method = "exact"</code> although this may only be feasible for smaller datasets (in terms of number of observations or features).</p>
-<p>To reuse a neighbor graph, pass an index matrix or a sparse adjacency matrix to <code>nn_method</code>. Sparse graphs must have the same number of neighbors in every row.</p>
+<p><code><a href="reference/ltsa.html">ltsa()</a></code> accepts a numeric matrix or a data frame and ignores non-numeric columns. Each neighborhood must contain at least <code>ndim + 2</code> observations. The default is 15 where the sample size permits.</p>
+<p>For reproducibility, use <code><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed()</a></code> and keep <code>n_threads = 1</code>. Approximate neighbor search uses randomness, and the iterative solver can too, even with <code>nn_method = "exact"</code>. You can also supply an index matrix or a sparse adjacency matrix to <code>nn_method</code>. Sparse graphs need the same number of off-diagonal neighbors in each row.</p>
 </div>
 <div class="section level2">
 <h2 id="example">Example<a class="anchor" aria-label="anchor" href="#example"></a>
@@ -82,7 +82,8 @@
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://jlmelville.github.io/flotsam/">flotsam</a></span><span class="op">)</span></span>
 <span></span>
-<span><span class="co"># Create a "swiss roll": 2D rectangle rolled up in 3D</span></span>
+<span><span class="co"># Roll a rectangle into a Swiss roll in three dimensions</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
 <span><span class="va">n</span> <span class="op">&lt;-</span> <span class="fl">1000</span></span>
 <span><span class="va">max_z</span> <span class="op">&lt;-</span> <span class="fl">10</span></span>
 <span></span>
@@ -93,19 +94,40 @@
 <span><span class="va">z</span> <span class="op">&lt;-</span> <span class="fu">stats</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/stats/Uniform.html" class="external-link">runif</a></span><span class="op">(</span><span class="va">n</span>, max <span class="op">=</span> <span class="va">max_z</span><span class="op">)</span></span>
 <span><span class="va">swiss_roll</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span>, <span class="va">z</span><span class="op">)</span></span>
 <span></span>
-<span><span class="co"># See side section to prove it's rolled</span></span>
+<span><span class="co"># View the roll from the side</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">swiss_roll</span><span class="op">$</span><span class="va">x</span>, <span class="va">swiss_roll</span><span class="op">$</span><span class="va">y</span>, col <span class="op">=</span> <span class="va">phi</span><span class="op">)</span></span>
 <span></span>
-<span><span class="co"># unroll it</span></span>
-<span><span class="va">swiss_unrolled</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/ltsa.html">ltsa</a></span><span class="op">(</span><span class="va">swiss_roll</span>, verbose <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">swiss_unrolled</span>, col <span class="op">=</span> <span class="va">phi</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
+<span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/ltsa.html">ltsa</a></span><span class="op">(</span><span class="va">swiss_roll</span>, output <span class="op">=</span> <span class="st">"result"</span>, include_nn <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="va">fit</span><span class="op">$</span><span class="va">assembly</span><span class="op">$</span><span class="va">component_count</span></span>
+<span><span class="va">fit</span><span class="op">$</span><span class="va">eigen</span><span class="op">$</span><span class="va">status</span></span>
+<span><span class="va">fit</span><span class="op">$</span><span class="va">eigen</span><span class="op">$</span><span class="va">messages</span></span>
+<span><span class="kw">if</span> <span class="op">(</span><span class="va">fit</span><span class="op">$</span><span class="va">eigen</span><span class="op">$</span><span class="va">status</span> <span class="op">!=</span> <span class="st">"invalid"</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">fit</span><span class="op">$</span><span class="va">embedding</span>, col <span class="op">=</span> <span class="va">phi</span><span class="op">)</span></span>
+<span><span class="op">}</span></span></code></pre></div>
 <p align="center">
 <img src="reference/figures/swiss-roll-before.png" alt="Swiss roll before LTSA" width="45%"><img src="reference/figures/swiss-roll-after-ltsa.png" alt="Swiss roll after LTSA" width="45%"></p>
+<p>The default <code>ltsa(swiss_roll)</code> returns the embedding matrix. The detailed fit above lets you inspect the graph and the solve. A weak boundary gap means the next direction has nearly the same energy as the last one shown. The roll can still unfold well, but small changes may move its axes. For an invalid fit, inspect the messages before interpreting the coordinates.</p>
+<p>To compare ordinary and normalized LTSA on the same graph, reuse <code>fit$nn_idx</code>.</p>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
+<span><span class="va">normalized</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/ltsa.html">ltsa</a></span><span class="op">(</span></span>
+<span>  <span class="va">swiss_roll</span>,</span>
+<span>  nn_method <span class="op">=</span> <span class="va">fit</span><span class="op">$</span><span class="va">nn_idx</span>,</span>
+<span>  normalize <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  output <span class="op">=</span> <span class="st">"result"</span></span>
+<span><span class="op">)</span></span>
+<span><span class="va">normalized</span><span class="op">$</span><span class="va">eigen</span><span class="op">$</span><span class="va">status</span></span></code></pre></div>
 </div>
 <div class="section level2">
-<h2 id="current-status">Current Status<a class="anchor" aria-label="anchor" href="#current-status"></a>
+<h2 id="articles">Articles<a class="anchor" aria-label="anchor" href="#articles"></a>
 </h2>
-<p><em>September 28 2026</em> Version 0.0.0.9003 adds support for sparse adjacency matrices as neighbor graphs.</p>
+<ul>
+<li><a href="https://jlmelville.github.io/flotsam/articles/ltsa.html">How LTSA works</a></li>
+<li><a href="https://jlmelville.github.io/flotsam/articles/numerical-diagnostics.html">Checking a fit and troubleshooting solver warnings</a></li>
+<li><a href="https://jlmelville.github.io/flotsam/articles/spectral-blocks.html">Inspecting a larger spectral block</a></li>
+<li><a href="https://jlmelville.github.io/flotsam/articles/ltsa-normalization.html">Comparing ordinary and Jacobi-normalized LTSA</a></li>
+</ul>
 </div>
 <div class="section level2">
 <h2 id="see-also">See Also<a class="anchor" aria-label="anchor" href="#see-also"></a>

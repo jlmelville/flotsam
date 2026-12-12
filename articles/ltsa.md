@@ -363,9 +363,12 @@ uses the r supported directions and issues a warning. The same
 residual-projector formula applies with a k \times r matrix U_i and an r
 \times d coefficient matrix A_i. With `output = "result"`,
 `assembly$rank_deficient_count` and `assembly$min_local_rank` tell you
-how often this happened and the smallest local rank. These are reasons
-to reconsider the tangent dimension or neighborhoods before interpreting
-the embedding.
+how often this happened and the smallest retained rank, capped at
+`ndim`. When the number of features exceeds `n_neighbors`, local PCA
+uses a Gram matrix. Its eigenvalues are squared singular values, so a
+weak direction resolved by direct SVD can fall below the numerical
+cutoff on this route. Reconsider the tangent dimension or neighborhoods
+if many local fits lose rank.
 
 ### Are you your own neighbor?
 
@@ -507,7 +510,9 @@ threads change how the work is carried out, with one qualification:
 multithreaded approximate neighbor search need not produce exactly the
 same graph on each run, so the embedding can change too. If you are
 comparing settings, reusing a precomputed graph removes that source of
-variation.
+variation. Use `output = "result"` and `include_nn = TRUE` to save the
+indices, then pass `nn_method = fit$nn_idx` to the next fit with the
+same row order and `include_self` setting.
 
 The [threading
 guidance](https://jlmelville.github.io/flotsam/articles/numerical-diagnostics.html#threading-and-cross-implementation-checks)

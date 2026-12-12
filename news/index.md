@@ -1,5 +1,34 @@
 # Changelog
 
+## flotsam 0.0.0.9004
+
+- Normalization now detects zero diagonal weights caused by unit
+  leverage, even when subtraction rounds a zero to a small positive
+  number. The error identifies the first affected observation.
+- Use `include_nn = TRUE` with `output = "result"` to keep the neighbor
+  indices. Pass `fit$nn_idx` to `nn_method` to reuse the same graph.
+- Both computed neighbor methods now center the search data in double
+  precision and rescale extreme ranges to reduce precision loss. This
+  can change which tied neighbors are selected. Supplied graphs are
+  unchanged.
+- Neighbor search no longer forces garbage collection. Processing sorted
+  neighbor rows and validating precomputed graphs take less work.
+- Parallel assembly releases temporary storage earlier and writes
+  directly to the final sparse matrix. Both assembly routes skip unused
+  local weights. Ordinary LTSA also avoids rebuilding an already
+  symmetric matrix.
+- Iterative fits now check for missing dimensions even when all selected
+  residuals are small. If the check finds a lower-energy direction
+  outside the embedding,
+  [`ltsa()`](https://jlmelville.github.io/flotsam/reference/ltsa.md)
+  stops with an error by default. With `output = "result"`, it returns
+  `"invalid"` in `eigen$status`.
+- Detailed results now report `scaled_boundary_gap` and
+  `scaled_spare_residual` under `eigen$diagnostics` even without an
+  expanded spectral block. An inaccurate spare direction makes the
+  corresponding gap unavailable (`NA`) and triggers a warning for that
+  boundary.
+
 ## flotsam 0.0.0.9003
 
 - [`ltsa()`](https://jlmelville.github.io/flotsam/reference/ltsa.md) now
