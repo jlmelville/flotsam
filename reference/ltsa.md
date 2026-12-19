@@ -402,7 +402,7 @@ iris_result$eigen$diagnostics
 #> [1] 0.003211005
 #> 
 #> $scaled_spare_residual
-#> [1] 5.567877e-16
+#> [1] 5.474581e-16
 #> 
 normalized <- ltsa(
   small_iris,
