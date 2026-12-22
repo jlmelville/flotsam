@@ -6,10 +6,8 @@
 
 library(flotsam)
 
-mnist_neighbor_seed <- 20260824L
-mnist_solver_seed <- 20260824L
-fashion_neighbor_seed <- 20260825L
-fashion_solver_seed <- 20260825L
+mnist_seed <- 20260824L
+fashion_seed <- 20260825L
 # Retain the RSpectra tolerance used for the published image examples.
 image_solver_tol <- 1e-6
 figure_directory <- Sys.getenv(
@@ -97,31 +95,29 @@ drop_constant_columns <- function(X) {
   X[, keep, drop = FALSE]
 }
 
-# Build one self-first approximate-neighbor matrix so several fits can reuse
-# exactly the same graph. In flotsam, n_neighbors includes the self column.
-self_first_nnd <- function(X, n_neighbors, seed) {
-  set.seed(seed)
-  raw <- rnndescent::nnd_knn(
-    data = X,
-    k = n_neighbors + 1L,
-    n_threads = 1L,
-    verbose = FALSE
-  )
-
-  result <- matrix(NA_integer_, nrow(X), n_neighbors)
-  for (row in seq_len(nrow(X))) {
-    indices <- raw$idx[row, ]
-    distances <- raw$dist[row, ]
-    valid <- is.finite(distances) & !is.na(indices) & indices != row
-    order_in_row <- order(distances[valid], indices[valid])
-    neighbors <- indices[valid][order_in_row]
-    neighbors <- neighbors[!duplicated(neighbors)]
-    if (length(neighbors) < n_neighbors - 1L) {
-      stop("Approximate-neighbor search returned too few neighbors")
-    }
-    result[row, ] <- c(row, neighbors[seq_len(n_neighbors - 1L)])
+# Change the normalization while keeping the ordinary fit's graph fixed.
+fit_image_pair <- function(X, seed, eig_k, spectral_dim) {
+  fit <- function(nn_method, normalize) {
+    set.seed(seed)
+    ltsa(
+      X,
+      n_neighbors = 15,
+      nn_method = nn_method,
+      eig_method = "rspectra",
+      tol = image_solver_tol,
+      eig_k = eig_k,
+      normalize = normalize,
+      output = "result",
+      include_nn = TRUE,
+      spectral_dim = spectral_dim
+    )
   }
-  result
+
+  ordinary <- fit("nnd", FALSE)
+  normalized <- fit(ordinary$nn_idx, TRUE)
+  assert_fit_integrity(ordinary, ndim = 2L, spectral_dim = spectral_dim)
+  assert_fit_integrity(normalized, ndim = 2L, spectral_dim = spectral_dim)
+  list(ordinary = ordinary, normalized = normalized)
 }
 
 effective_support_fraction <- function(vectors) {
@@ -948,28 +944,9 @@ mnist <- snedata::download_mnist(as = "list")
 mnist_labels <- as.integer(as.character(mnist$meta$label))
 mnist_images <- mnist$data[mnist_labels == 1L, , drop = FALSE]
 mnist_X <- drop_constant_columns(mnist_images)
-mnist_graph <- self_first_nnd(mnist_X, 15L, mnist_neighbor_seed)
-
-fit_mnist <- function(normalize) {
-  set.seed(mnist_solver_seed)
-  ltsa(
-    mnist_X,
-    ndim = 2,
-    n_neighbors = 15,
-    nn_method = mnist_graph,
-    eig_method = "rspectra",
-    tol = image_solver_tol,
-    eig_k = 8,
-    normalize = normalize,
-    output = "result",
-    spectral_dim = 4
-  )
-}
-
-mnist_ordinary <- fit_mnist(FALSE)
-mnist_normalized <- fit_mnist(TRUE)
-assert_fit_integrity(mnist_ordinary, ndim = 2L, spectral_dim = 4L)
-assert_fit_integrity(mnist_normalized, ndim = 2L, spectral_dim = 4L)
+mnist_fits <- fit_image_pair(mnist_X, mnist_seed, eig_k = 8L, spectral_dim = 4L)
+mnist_ordinary <- mnist_fits$ordinary
+mnist_normalized <- mnist_fits$normalized
 mnist_ordinary_display <- block_support_diagnostics(
   mnist_ordinary$spectral_embedding[, 1:2, drop = FALSE]
 )
@@ -1196,26 +1173,9 @@ fashion_fits <- lapply(seq_along(fashion_classes), function(index) {
   rows <- fashion_labels == label
   images <- fashion$data[rows, , drop = FALSE]
   X <- drop_constant_columns(images)
-  graph <- self_first_nnd(X, 15L, fashion_neighbor_seed)
-  fit_fashion <- function(normalize) {
-    set.seed(fashion_solver_seed)
-    ltsa(
-      X,
-      ndim = 2,
-      n_neighbors = 15,
-      nn_method = graph,
-      eig_method = "rspectra",
-      tol = image_solver_tol,
-      eig_k = 16,
-      normalize = normalize,
-      output = "result",
-      spectral_dim = 12
-    )
-  }
-  fit <- fit_fashion(FALSE)
-  normalized_fit <- fit_fashion(TRUE)
-  assert_fit_integrity(fit, ndim = 2L, spectral_dim = 12L)
-  assert_fit_integrity(normalized_fit, ndim = 2L, spectral_dim = 12L)
+  pair <- fit_image_pair(X, fashion_seed, eig_k = 16L, spectral_dim = 12L)
+  fit <- pair$ordinary
+  normalized_fit <- pair$normalized
   list(
     fit = fit,
     normalized_fit = normalized_fit,

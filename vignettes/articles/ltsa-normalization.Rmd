@@ -435,10 +435,10 @@ labels <- images$meta$label
 ```
 
 The rest of the code works with either dataset. Remove constant pixels and
-make one neighbor graph for both fits. Each neighborhood contains the image
-itself and fourteen other images; sorting equal distances by row index makes
-the selection consistent when there are ties. The calls below specify the
-RSpectra tolerance used for the figures.
+save the neighborhoods from standard LTSA with `include_nn = TRUE`. Each
+contains the image itself and fourteen other images. Passing `standard$nn_idx`
+to the second fit keeps those neighborhoods fixed while we change the
+normalization.
 
 ```{r compare-fits, eval=FALSE}
 X <- images$data
@@ -446,38 +446,16 @@ keep <- apply(X, 2, function(column) min(column) != max(column))
 X <- X[, keep, drop = FALSE]
 
 set.seed(20260825)
-nn <- rnndescent::nnd_knn(X, k = 16, n_threads = 1)
-graph <- t(vapply(
-  seq_len(nrow(X)),
-  function(i) {
-    neighbors <- nn$idx[i, order(nn$dist[i, ], nn$idx[i, ])]
-    c(i, head(neighbors[neighbors != i], 14))
-  },
-  integer(15)
-))
-
-set.seed(20260825)
-standard <- flotsam::ltsa(
-  X,
-  nn_method = graph,
-  ndim = 2,
-  spectral_dim = 2,
-  eig_method = "rspectra",
-  tol = 1e-6,
-  eig_k = 8,
-  normalize = FALSE
-)
-set.seed(20260825)
+standard <- flotsam::ltsa(X, output = "result", include_nn = TRUE)
 normalized <- flotsam::ltsa(
   X,
-  nn_method = graph,
-  ndim = 2,
-  spectral_dim = 2,
-  eig_method = "rspectra",
-  tol = 1e-6,
-  eig_k = 8,
-  normalize = TRUE
+  nn_method = standard$nn_idx,
+  normalize = TRUE,
+  output = "result"
 )
+
+standard
+normalized
 ```
 
 Before plotting, align the standard fit to the normalized fit. This helper
@@ -496,7 +474,8 @@ align_to <- function(points, reference) {
 
 set.seed(20260825)
 rows <- sample.int(nrow(X))
-coordinates <- rbind(align_to(standard, normalized)[rows, ], normalized[rows, ])
+aligned <- align_to(standard$embedding, normalized$embedding)
+coordinates <- rbind(aligned[rows, ], normalized$embedding[rows, ])
 p <- vizier::embed_ggplot(
   coordinates,
   rep(labels[rows], 2),
@@ -528,9 +507,9 @@ classes from systematically covering earlier ones.
 
 The complete-dataset examples use the two retained spectral coordinates shown
 here. For the ankle-boot, S-curve and CIFAR examples, use `spectral_dim = 12`
-and `eig_k = 16`, still plotting the first two coordinates. The same seed
-was used for neighbor search and each fit throughout the article, and for
-generating the S-curve with `snedata::s_curve_hole(n_samples = 1500)`.
+and `eig_k = 16`, still plotting the first two coordinates. We used the same
+seed for neighbor search and for generating the S-curve with
+`snedata::s_curve_hole(n_samples = 1500)`.
 
 The image data are [MNIST](https://yann.lecun.com/exdb/mnist/)
 (Yann LeCun, Corinna Cortes, and Christopher Burges), [Fashion-MNIST](https://arxiv.org/abs/1708.07747)

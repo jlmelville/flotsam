@@ -240,12 +240,16 @@
 #' @return With `output = "embedding"`, an `n` by `ndim` embedding matrix. With
 #'   `output = "B"`, the raw LTSA alignment matrix when `normalize = FALSE`, or
 #'   the normalized operator supplied to eigenanalysis when `normalize = TRUE`.
-#'   With `output = "result"`, a list containing `embedding`, compact `eigen`
-#'   solve information, and `assembly` neighbor, rank-deficiency, component,
-#'   route, and thread information. When `spectral_dim > ndim`,
+#'   With `output = "result"`, a list of class `ltsa_result` containing
+#'   `embedding`, compact `eigen` solve information, and `assembly` details
+#'   about neighbors, local rank, components, assembly route and threads.
+#'   When `spectral_dim > ndim`,
 #'   `spectral_embedding` contains the retained `n` by `spectral_dim` block,
 #'   `eigen` continues to describe the displayed prefix, and `eigen$spectral`
 #'   describes the retained block. Each has its own boundary diagnostics.
+#'   Printing the result shows the fit dimensions, assembly counts, solver,
+#'   and the status and messages for each block. Use `result$embedding` to
+#'   inspect the coordinates.
 #'   `assembly$neighbor_elapsed` times the search backend in seconds, excluding
 #'   input preparation and row processing. It is `NA` for supplied graphs.
 #'   `nn_idx` is a 1-based integer matrix when `include_nn = TRUE`.
@@ -280,10 +284,7 @@
 #'   include_nn = TRUE,
 #'   output = "result"
 #' )
-#' iris_result$eigen$status
-#' iris_result$eigen$messages
-#' iris_result$eigen$method
-#' iris_result$eigen$backend$name
+#' iris_result
 #' iris_result$eigen$diagnostics
 #'
 #' # Compare shift-invert on the same neighborhoods.
@@ -512,7 +513,7 @@ ltsa <-
     if (validated$include_nn) {
       result$nn_idx <- neighbors$nn_idx
     }
-    result
+    structure(result, class = "ltsa_result")
   }
 
 signal_eigen_status <- function(eigen) {

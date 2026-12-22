@@ -194,6 +194,40 @@ test_that("public coordinate matrices preserve row names and name dimensions", {
   expect_identical(dimnames(B), list(NULL, NULL))
 })
 
+test_that("printing an LTSA result summarizes both blocks and preserves the list", {
+  fit <- ltsa(
+    iris[1:10, ],
+    nn_method = "exact",
+    n_neighbors = 8,
+    normalize = TRUE,
+    eig_k = 6L,
+    gap_tol = 0.1,
+    spectral_dim = 4L,
+    include_B = TRUE,
+    include_nn = TRUE,
+    output = "result"
+  )
+  expect_s3_class(fit, "ltsa_result")
+  lines <- utils::capture.output(printed <- withVisible(print(fit)))
+  expect_false(printed$visible)
+  expect_identical(printed$value, fit)
+  expect_identical(
+    lines,
+    c(
+      "Jacobi-normalized LTSA embedding",
+      "  Observations: 10",
+      "  Dimensions: 2",
+      "  Neighbors: 8",
+      "  Connected components: 1",
+      "  Rank-deficient neighborhoods: 0",
+      "  Eigensolver: dense_eigen (auto)",
+      "  Status: ok",
+      "  Retained block (4 modes): warning",
+      fit$eigen$spectral$messages
+    )
+  )
+})
+
 test_that("public embedding status is actionable and result status is inspectable", {
   warning_embedding <- NULL
   expect_warning(
@@ -221,6 +255,7 @@ test_that("public embedding status is actionable and result status is inspectabl
     )
   )
   expect_identical(warning_result$eigen$status, "warning")
+  expect_output(print(warning_result), "no spare boundary")
 
   expect_error(
     ltsa(
@@ -246,6 +281,8 @@ test_that("public embedding status is actionable and result status is inspectabl
     )
   )
   expect_identical(invalid_result$eigen$status, "invalid")
+  expect_output(print(invalid_result), "Status: invalid")
+  expect_output(print(invalid_result), "scaled residuals exceed tolerance")
 })
 
 test_that("all solver methods support detailed public results", {

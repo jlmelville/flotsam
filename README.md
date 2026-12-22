@@ -55,9 +55,7 @@ plot(swiss_roll$x, swiss_roll$y, col = phi)
 
 set.seed(42)
 fit <- ltsa(swiss_roll, output = "result", include_nn = TRUE)
-fit$assembly$component_count
-fit$eigen$status
-fit$eigen$messages
+fit
 if (fit$eigen$status != "invalid") {
   plot(fit$embedding, col = phi)
 }

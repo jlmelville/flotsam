@@ -16,8 +16,7 @@ if (!requireNamespace("snedata", quietly = TRUE)) {
 }
 
 data_seed <- 42L
-neighbor_seed <- 42L
-solver_seed <- 42L
+fit_seed <- 42L
 n_neighbors <- 15L
 smoke <- tolower(Sys.getenv(
   "FLOTSAM_NUMERICAL_DIAGNOSTICS_SMOKE",
@@ -28,33 +27,6 @@ figure_directory <- Sys.getenv(
   "FLOTSAM_NUMERICAL_DIAGNOSTICS_FIGURE_DIR",
   unset = ""
 )
-
-self_first_nnd <- function(X, n_neighbors, seed) {
-  set.seed(seed)
-  raw <- rnndescent::nnd_knn(
-    data = X,
-    k = n_neighbors + 1L,
-    n_threads = 1L,
-    verbose = FALSE
-  )
-
-  result <- matrix(NA_integer_, nrow(X), n_neighbors)
-  for (row in seq_len(nrow(X))) {
-    indices <- raw$idx[row, ]
-    distances <- raw$dist[row, ]
-    valid <- is.finite(distances) & !is.na(indices) & indices != row
-    order_in_row <- order(distances[valid], indices[valid])
-    neighbors <- indices[valid][order_in_row]
-    neighbors <- neighbors[!duplicated(neighbors)]
-    if (length(neighbors) < n_neighbors - 1L) {
-      stop("Approximate-neighbor search returned too few neighbors")
-    }
-    result[row, ] <- c(row, neighbors[seq_len(n_neighbors - 1L)])
-  }
-
-  stopifnot(all(result[, 1L] == seq_len(nrow(result))))
-  result
-}
 
 # snedata constructs x = sin(t), z = sign(t) * (cos(t) - 1), with
 # t in [-3 * pi / 2, 3 * pi / 2]. Recover t from the public coordinates so
@@ -86,7 +58,7 @@ latent_r_squared <- function(embedding, latent) {
 }
 
 run_fit <- function(X, graph, eig_k, tol) {
-  set.seed(solver_seed)
+  set.seed(fit_seed)
   ltsa(
     X,
     n_neighbors = n_neighbors,
@@ -94,6 +66,7 @@ run_fit <- function(X, graph, eig_k, tol) {
     eig_method = "rspectra",
     eig_k = eig_k,
     output = "result",
+    include_nn = TRUE,
     n_threads = 1L,
     n_assembly_threads = 1L,
     tol = tol
@@ -173,9 +146,12 @@ sample_count <- if (smoke) 2000L else 10000L
 s_curve <- snedata::s_curve_hole(n_samples = sample_count)
 X <- s_curve[c("x", "y", "z")]
 latent <- latent_coordinates(s_curve)
-graph <- self_first_nnd(X, n_neighbors, neighbor_seed)
 
-narrow <- capture_fit(X, graph, eig_k = 6L, tol = 1e-6)
+narrow <- capture_fit(X, "nnd", eig_k = 6L, tol = 1e-6)
+if (inherits(narrow$value, "error")) {
+  stop(narrow$value)
+}
+graph <- narrow$value$nn_idx
 strict_narrow <- capture_fit(X, graph, eig_k = 6L, tol = 1e-8)
 strict_wide <- capture_fit(X, graph, eig_k = 18L, tol = 1e-8)
 
