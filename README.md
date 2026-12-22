@@ -28,10 +28,10 @@ Each neighborhood must contain at least `ndim + 2` observations. The default is
 15 where the sample size permits.
 
 For reproducibility, use `set.seed()` and keep `n_threads = 1`. Approximate
-neighbor search uses randomness, and the iterative solver can too, even with
-`nn_method = "exact"`. You can also supply an index matrix or a sparse adjacency
-matrix to `nn_method`. Sparse graphs need the same number of off-diagonal
-neighbors in each row.
+neighbor search uses randomness. The `"irlba"` and `"svdr"` solvers can also
+use randomness with exact neighbors. You can supply an index matrix or a
+sparse adjacency matrix to `nn_method`. Sparse graphs need the same number of
+off-diagonal neighbors in each row.
 
 ## Example
 
@@ -70,9 +70,10 @@ if (fit$eigen$status != "invalid") {
 
 The default `ltsa(swiss_roll)` returns the embedding matrix. The detailed fit
 above lets you inspect the graph and the solve. A weak boundary gap means the
-next direction has nearly the same energy as the last one shown. The roll can
-still unfold well, but small changes may move its axes. For an invalid fit,
-inspect the messages before interpreting the coordinates.
+next direction found has nearly the same energy as the last one shown. The
+warning alone cannot tell you whether the solver missed a direction.
+If the map looks bent, compare it with `eig_method = "eig"` on the same graph
+when the dataset is small enough. Use an invalid fit for diagnosis only.
 
 To compare ordinary and normalized LTSA on the same graph, reuse `fit$nn_idx`.
 

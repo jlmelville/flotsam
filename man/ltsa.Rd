@@ -66,7 +66,7 @@ values are:
 \item \code{"rspectra"} Always use \code{\link[RSpectra:eigs_sym]{RSpectra::eigs_sym()}}. This method can
 report hard backend convergence failures through RSpectra's \code{nconv}
 metadata.
-\item \code{"irlba"} Use \code{\link[irlba:irlba]{irlba::irlba()}} as an independent iterative cross-check.
+\item \code{"irlba"} Use \code{\link[irlba:irlba]{irlba::irlba()}} as an alternative iterative solver.
 \item \code{"svdr"} Use the experimental randomized \code{\link[irlba:svdr]{irlba::svdr()}} route.
 Check residuals carefully, as it can miss the requested accuracy.
 \item \code{"eig"} or \code{"eigen"} Use the \code{\link[base:eigen]{base::eigen()}} function. This is only
@@ -126,8 +126,8 @@ neighbors. This setting does not control LTSA matrix assembly.}
 \item{n_assembly_threads}{Number of threads to use when constructing the LTSA
 alignment matrix \code{B} after nearest neighbors are computed. The default
 \code{1} requests serial assembly. Values greater than \code{1} request parallel
-assembly, which trades additional temporary storage for speed. See the
-\href{https://jlmelville.github.io/flotsam/articles/numerical-diagnostics.html#threading}{threading note}
+assembly. Peak memory use depends on neighborhood size and overlap. See the
+\href{https://jlmelville.github.io/flotsam/articles/numerical-diagnostics.html#threading-and-cross-implementation-checks}{threading note}
 about avoiding oversubscription when BLAS is also multithreaded.}
 
 \item{verbose}{If \code{TRUE} log information about progress to the console.}
@@ -197,6 +197,8 @@ the effective-neighborhood graph or analyze its components separately.
 With \code{output = "embedding"}, a warning returns coordinates and an invalid
 solve stops. With \code{output = "result"}, check \code{eigen$status} before using
 the coordinates. An \code{"invalid"} result includes them for inspection only.
+If the solver fails to return enough candidates, both calls stop before
+there are coordinates to inspect.
 
 A small residual measures the accuracy of a selected eigenpair. An
 iterative solve can still miss a lower mode. When the projected span
@@ -274,8 +276,8 @@ Backend controls for explicit iterative methods:
 \itemize{
 \item \code{"rspectra"}: \code{tol}, \code{maxitr}, and \code{ncv}. See
 \link[RSpectra:eigs_sym]{RSpectra::eigs_sym()} for their meanings. The
-package default for \code{tol} is \code{1e-6}, deliberately looser than RSpectra's
-own \code{1e-10} default; specify \code{tol} for a like-for-like comparison.
+default \code{tol} is \code{1e-8} both here and when \code{"auto"} selects RSpectra.
+To try a tighter tolerance, use \verb{eig_method = "rspectra", tol = 1e-10}.
 \item \code{"irlba"}: \code{tol}, \code{maxit}, and \code{reorth}.
 See \link[irlba:irlba]{irlba::irlba()} for their meanings.
 \item \code{"svdr"}: \code{tol}, \code{it}, and \code{extra}. See

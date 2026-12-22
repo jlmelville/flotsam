@@ -89,7 +89,9 @@ default_ncv <- function(n, eig_k) {
 }
 
 rspectra_options <- function(eig_k = NULL, n = NULL) {
-  opts <- list(tol = 1e-6)
+  # The smallest LTSA modes can be tightly clustered near the top of the
+  # shifted spectrum. A loose relative tolerance can skip a whole direction.
+  opts <- list(tol = 1e-8)
   if (!is.null(eig_k) && !is.null(n)) {
     opts$ncv <- default_ncv(n, eig_k)
   }

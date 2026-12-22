@@ -31,6 +31,8 @@
 #' With `output = "embedding"`, a warning returns coordinates and an invalid
 #' solve stops. With `output = "result"`, check `eigen$status` before using
 #' the coordinates. An `"invalid"` result includes them for inspection only.
+#' If the solver fails to return enough candidates, both calls stop before
+#' there are coordinates to inspect.
 #'
 #' A small residual measures the accuracy of a selected eigenpair. An
 #' iterative solve can still miss a lower mode. When the projected span
@@ -129,7 +131,7 @@
 #'    * `"rspectra"` Always use [RSpectra::eigs_sym()]. This method can
 #'      report hard backend convergence failures through RSpectra's `nconv`
 #'      metadata.
-#'    * `"irlba"` Use [irlba::irlba()] as an independent iterative cross-check.
+#'    * `"irlba"` Use [irlba::irlba()] as an alternative iterative solver.
 #'    * `"svdr"` Use the experimental randomized [irlba::svdr()] route.
 #'      Check residuals carefully, as it can miss the requested accuracy.
 #'    * `"eig"` or `"eigen"` Use the [base::eigen()] function. This is only
@@ -185,8 +187,8 @@
 #' @param n_assembly_threads Number of threads to use when constructing the LTSA
 #'   alignment matrix `B` after nearest neighbors are computed. The default
 #'   `1` requests serial assembly. Values greater than `1` request parallel
-#'   assembly, which trades additional temporary storage for speed. See the
-#'   [threading note](https://jlmelville.github.io/flotsam/articles/numerical-diagnostics.html#threading)
+#'   assembly. Peak memory use depends on neighborhood size and overlap. See the
+#'   [threading note](https://jlmelville.github.io/flotsam/articles/numerical-diagnostics.html#threading-and-cross-implementation-checks)
 #'   about avoiding oversubscription when BLAS is also multithreaded.
 #' @param verbose If `TRUE` log information about progress to the console.
 #' @param ... Optional eigensolver and diagnostic controls. See the
@@ -203,8 +205,8 @@
 #'
 #' * `"rspectra"`: `tol`, `maxitr`, and `ncv`. See
 #'   \link[RSpectra:eigs_sym]{RSpectra::eigs_sym()} for their meanings. The
-#'   package default for `tol` is `1e-6`, deliberately looser than RSpectra's
-#'   own `1e-10` default; specify `tol` for a like-for-like comparison.
+#'   default `tol` is `1e-8` both here and when `"auto"` selects RSpectra.
+#'   To try a tighter tolerance, use `eig_method = "rspectra", tol = 1e-10`.
 #' * `"irlba"`: `tol`, `maxit`, and `reorth`.
 #'   See \link[irlba:irlba]{irlba::irlba()} for their meanings.
 #' * `"svdr"`: `tol`, `it`, and `extra`. See

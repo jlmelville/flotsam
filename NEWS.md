@@ -1,3 +1,12 @@
+# flotsam (development version)
+
+* `ltsa()` now uses `tol = 1e-8` when it calls RSpectra, including when
+  `eig_method = "auto"`. The previous tolerance could miss a low-energy
+  direction even when all requested vectors had converged. This could bend
+  a Swiss roll that dense eigenanalysis unfolded correctly. The tighter
+  tolerance can take longer or reach the iteration limit. To reproduce
+  earlier settings use `eig_method = "rspectra", tol = 1e-6`.
+
 # flotsam 0.0.0.9004
 
 * Normalization now detects zero diagonal weights caused by unit leverage,

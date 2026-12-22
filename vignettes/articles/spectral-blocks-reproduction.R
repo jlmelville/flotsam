@@ -10,6 +10,8 @@ mnist_neighbor_seed <- 20260824L
 mnist_solver_seed <- 20260824L
 fashion_neighbor_seed <- 20260825L
 fashion_solver_seed <- 20260825L
+# Retain the RSpectra tolerance used for the published image examples.
+image_solver_tol <- 1e-6
 figure_directory <- Sys.getenv(
   "FLOTSAM_SPECTRAL_BLOCK_FIGURE_DIR",
   unset = ""
@@ -956,6 +958,7 @@ fit_mnist <- function(normalize) {
     n_neighbors = 15,
     nn_method = mnist_graph,
     eig_method = "rspectra",
+    tol = image_solver_tol,
     eig_k = 8,
     normalize = normalize,
     output = "result",
@@ -1202,6 +1205,7 @@ fashion_fits <- lapply(seq_along(fashion_classes), function(index) {
       n_neighbors = 15,
       nn_method = graph,
       eig_method = "rspectra",
+      tol = image_solver_tol,
       eig_k = 16,
       normalize = normalize,
       output = "result",

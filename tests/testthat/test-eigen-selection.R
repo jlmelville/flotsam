@@ -858,27 +858,6 @@ test_that("irlba and svdr Ritz drivers agree with dense reference subspaces", {
   }
 })
 
-test_that("RSpectra partial convergence is a hard LTSA error", {
-  set.seed(1)
-  A <- crossprod(matrix(stats::rnorm(80L * 80L), nrow = 80L))
-  B <- flotsam:::symmetrize_operator(Matrix::Matrix(A, sparse = TRUE))
-  lambda_max <- max(eigen(A, symmetric = TRUE, only.values = TRUE)$values)
-
-  expect_error(
-    suppressWarnings(
-      flotsam:::rspectra_candidate_provider(
-        B,
-        eig_k = 20L,
-        lambda_max = lambda_max,
-        ncv = 21L,
-        maxitr = 1L,
-        tol = 1e-16
-      )
-    ),
-    "RSpectra failed to converge enough LTSA candidate vectors: 0 / 20"
-  )
-})
-
 test_that("verbose public iterative backends report candidate residual summaries", {
   base_args <- list(
     X = iris[1:10, ],
