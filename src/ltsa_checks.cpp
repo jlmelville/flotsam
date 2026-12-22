@@ -21,12 +21,3 @@ void checked_append_output(SparseComponents &out, CompactEntry entry) {
   out.i.push_back(entry.row);
   out.x.push_back(entry.value);
 }
-
-int checked_lapack_dim(std::size_t value, const char *name) {
-  const auto max_int =
-      static_cast<std::size_t>(std::numeric_limits<int>::max());
-  if (value > max_int) {
-    cpp11::stop("%s is too large for LAPACK", name);
-  }
-  return static_cast<int>(value);
-}

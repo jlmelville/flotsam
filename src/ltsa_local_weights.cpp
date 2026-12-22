@@ -1,5 +1,18 @@
 #include "ltsa_internal.h"
 
+namespace {
+
+int lapack_workspace_size(double size, const char *routine, int info) {
+  if (info != 0) {
+    cpp11::stop("LAPACK %s workspace query failed with info = %d", routine,
+                info);
+  }
+  if (!(size >= 1 && size <= std::numeric_limits<int>::max())) {
+    cpp11::stop("Invalid LAPACK %s workspace size", routine);
+  }
+  return static_cast<int>(size);
+}
+
 int query_dsyev_workspace(int n, std::vector<double> &gram,
                           std::vector<double> &values) {
   char jobz = 'V';
@@ -10,15 +23,10 @@ int query_dsyev_workspace(int n, std::vector<double> &gram,
 
   F77_CALL(dsyev)(&jobz, &uplo, &n, gram.data(), &n, values.data(), &work_query,
                   &lwork, &info FCONE FCONE);
-  if (info != 0) {
-    cpp11::stop("LAPACK dsyev workspace query failed with info = %d", info);
-  }
-  if (work_query > std::numeric_limits<int>::max()) {
-    cpp11::stop("LAPACK dsyev workspace is too large");
-  }
-
-  return std::max(1, static_cast<int>(work_query));
+  return lapack_workspace_size(work_query, "dsyev", info);
 }
+
+} // namespace
 
 int SvdLocalWeightsWorkspace::query_dgesdd_workspace() {
   char jobz = 'S';
@@ -34,119 +42,57 @@ int SvdLocalWeightsWorkspace::query_dgesdd_workspace() {
   F77_CALL(dgesdd)(&jobz, &m, &n, a.data(), &lda, d.data(), u.data(), &ldu,
                    vt.data(), &ldvt, &work_query, &lwork, iwork.data(),
                    &info FCONE);
-  if (info != 0) {
-    cpp11::stop("LAPACK dgesdd workspace query failed with info = %d", info);
-  }
-  if (work_query > std::numeric_limits<int>::max()) {
-    cpp11::stop("LAPACK dgesdd workspace is too large");
-  }
-
-  return std::max(1, static_cast<int>(work_query));
+  return lapack_workspace_size(work_query, "dgesdd", info);
 }
 
-SvdLocalWeightsWorkspace::SvdLocalWeightsWorkspace(std::size_t n_nbrs,
-                                                   std::size_t n_features,
+// Both dimensions come from R matrices. With k neighbors among n rows and
+// p features, k*k and k*p fit within the existing n*k and n*p arrays.
+SvdLocalWeightsWorkspace::SvdLocalWeightsWorkspace(std::size_t k, std::size_t p,
                                                    int ndim)
-    : n_nbrs_size(n_nbrs), n_features_size(n_features),
-      n_nbrs(checked_lapack_dim(n_nbrs, "n_neighbors")),
-      n_features(checked_lapack_dim(n_features, "ncol(X)")),
-      min_dim(std::min(this->n_nbrs, this->n_features)),
-      requested_basis_size(std::min(ndim, min_dim)),
-      neighbor_indices(
-          checked_vector_size<int>(n_nbrs, "LTSA neighborhood indices")),
-      centered(checked_vector_size_mul<double>(
-          n_nbrs, n_features, "LTSA centered neighborhood workspace")),
-      a(checked_vector_size_mul<double>(n_nbrs, n_features,
-                                        "LTSA dgesdd matrix workspace")),
-      d(checked_vector_size<double>(static_cast<std::size_t>(min_dim),
-                                    "LTSA singular values")),
-      u(checked_vector_size_mul<double>(n_nbrs,
-                                        static_cast<std::size_t>(min_dim),
-                                        "LTSA left singular vectors")),
-      vt(checked_vector_size_mul<double>(static_cast<std::size_t>(min_dim),
-                                         n_features,
-                                         "LTSA right singular vectors")),
-      iwork(checked_vector_size_mul<int>(8, static_cast<std::size_t>(min_dim),
-                                         "LTSA dgesdd integer workspace")),
-      weights(checked_vector_size_mul<double>(n_nbrs, n_nbrs,
-                                              "LTSA local weights")) {
-  basis_columns.reserve(
-      checked_vector_size<int>(static_cast<std::size_t>(requested_basis_size),
-                               "LTSA retained local basis"));
-  work.resize(checked_vector_size<double>(
-      static_cast<std::size_t>(query_dgesdd_workspace()),
-      "LTSA dgesdd workspace"));
+    : n_nbrs_size(k), n_features_size(p), n_nbrs(static_cast<int>(k)),
+      n_features(static_cast<int>(p)), min_dim(std::min(n_nbrs, n_features)),
+      requested_basis_size(std::min(ndim, min_dim)), neighbor_indices(k),
+      centered(k * p), a(k * p), d(min_dim), u(k * min_dim), vt(p * min_dim),
+      iwork(8 * static_cast<std::size_t>(min_dim)), weights(k * k) {
+  basis_columns.reserve(requested_basis_size);
+  work.resize(query_dgesdd_workspace());
 }
 
-GramLocalWeightsWorkspace::GramLocalWeightsWorkspace(std::size_t n_nbrs,
-                                                     std::size_t n_features,
-                                                     int ndim,
+GramLocalWeightsWorkspace::GramLocalWeightsWorkspace(std::size_t k,
+                                                     std::size_t p, int ndim,
                                                      bool use_row_major)
-    : n_nbrs_size(n_nbrs), n_features_size(n_features),
-      n_nbrs(checked_lapack_dim(n_nbrs, "n_neighbors")),
-      n_features(checked_lapack_dim(n_features, "ncol(X)")),
-      requested_basis_size(
-          std::min(ndim, std::min(this->n_nbrs, this->n_features))),
-      neighbor_indices(
-          checked_vector_size<int>(n_nbrs, "LTSA neighborhood indices")),
-      centered(checked_vector_size_mul<double>(
-          n_nbrs, n_features, "LTSA centered neighborhood workspace")),
-      gram(checked_vector_size_mul<double>(n_nbrs, n_nbrs,
-                                           "LTSA Gram workspace")),
-      values(checked_vector_size<double>(n_nbrs, "LTSA Gram eigenvalues")),
-      weights(checked_vector_size_mul<double>(n_nbrs, n_nbrs,
-                                              "LTSA local weights")) {
-  if (use_row_major) {
-    row_buffer.resize(checked_vector_size_mul<double>(
-        n_nbrs, n_features, "LTSA row-major neighborhood workspace"));
-  }
-  basis_columns.reserve(
-      checked_vector_size<int>(static_cast<std::size_t>(requested_basis_size),
-                               "LTSA retained local basis"));
-  work.resize(checked_vector_size<double>(
-      static_cast<std::size_t>(
-          query_dsyev_workspace(this->n_nbrs, gram, values)),
-      "LTSA dsyev workspace"));
+    : n_nbrs_size(k), n_features_size(p), n_nbrs(static_cast<int>(k)),
+      n_features(static_cast<int>(p)),
+      requested_basis_size(std::min({ndim, n_nbrs, n_features})),
+      neighbor_indices(k), centered(k * p),
+      row_buffer(use_row_major ? k * p : 0), gram(k * k), values(k),
+      weights(k * k) {
+  basis_columns.reserve(requested_basis_size);
+  work.resize(query_dsyev_workspace(n_nbrs, gram, values));
 }
 
 namespace {
 
 template <typename ValueAt>
-bool fill_centered_column(std::size_t n_nbrs, ValueAt value_at,
+void fill_centered_column(std::size_t n_nbrs, ValueAt value_at,
                           double *centered_col) {
   const double anchor = value_at(0);
-  if (!std::isfinite(anchor)) {
-    return false;
-  }
-
   long double sum = 0.0;
   for (std::size_t row = 0; row < n_nbrs; row++) {
-    const double value = value_at(row);
-    const double delta = value - anchor;
-    if (!std::isfinite(value) || !std::isfinite(delta)) {
-      return false;
-    }
+    const double delta = value_at(row) - anchor;
     centered_col[row] = delta;
     sum += static_cast<long double>(delta);
-    if (!std::isfinite(sum)) {
-      return false;
-    }
   }
 
   const double mean_delta =
       static_cast<double>(sum / static_cast<long double>(n_nbrs));
-  if (!std::isfinite(mean_delta)) {
-    return false;
-  }
   for (std::size_t row = 0; row < n_nbrs; row++) {
     centered_col[row] -= mean_delta;
-    if (!std::isfinite(centered_col[row])) {
-      return false;
-    }
   }
-  return true;
 }
 
+// Finite inputs can overflow during centering. Check the result once while
+// finding the scale, before passing the neighborhood to BLAS or LAPACK.
 bool scale_centered_neighborhood(std::vector<double> &centered) {
   double scale = 0.0;
   for (const double value : centered) {
@@ -179,9 +125,7 @@ bool fill_centered_neighborhood_column_major(
     const auto value_at = [&](std::size_t row) {
       return col_ptr[neighbor_indices[row]];
     };
-    if (!fill_centered_column(n_nbrs, value_at, centered_col)) {
-      return false;
-    }
+    fill_centered_column(n_nbrs, value_at, centered_col);
   }
   return scale_centered_neighborhood(centered);
 }
@@ -194,8 +138,7 @@ bool row_major_copy_within_limit(const cpp11::doubles_matrix<> &x) {
 void make_row_major_copy(const double *x_data, std::size_t n_obs,
                          std::size_t n_features,
                          std::vector<double> &row_major) {
-  row_major.resize(checked_vector_size_mul<double>(
-      n_obs, n_features, "LTSA row-major input copy"));
+  row_major.resize(n_obs * n_features);
   // This copy is completed on the main thread before workers are launched.
   for (std::size_t col = 0; col < n_features; col++) {
     if (col % 64 == 0) {
@@ -227,9 +170,7 @@ bool fill_centered_neighborhood_row_major(
     const auto value_at = [&](std::size_t row) {
       return row_buffer[row * n_features + col];
     };
-    if (!fill_centered_column(n_nbrs, value_at, centered_col)) {
-      return false;
-    }
+    fill_centered_column(n_nbrs, value_at, centered_col);
   }
   return scale_centered_neighborhood(centered);
 }
@@ -246,9 +187,6 @@ int clean_local_basis(std::size_t n_nbrs, std::vector<int> &basis_columns,
         basis.data() + static_cast<std::size_t>(basis_col) * n_nbrs;
     double original_norm = 0.0;
     for (std::size_t row = 0; row < n_nbrs; row++) {
-      if (!std::isfinite(candidate[row])) {
-        return -1;
-      }
       original_norm = std::hypot(original_norm, candidate[row]);
     }
 
@@ -282,9 +220,6 @@ int clean_local_basis(std::size_t n_nbrs, std::vector<int> &basis_columns,
 
     double norm = 0.0;
     for (std::size_t row = 0; row < n_nbrs; row++) {
-      if (!std::isfinite(candidate[row])) {
-        return -1;
-      }
       norm = std::hypot(norm, candidate[row]);
     }
     if (norm <= drop_tolerance * std::max(1.0, original_norm)) {
@@ -306,11 +241,6 @@ void fill_weights_from_basis(std::size_t n_nbrs,
                              const std::vector<int> &basis_columns,
                              const std::vector<double> &basis,
                              std::vector<double> &weights) {
-  const std::size_t n_weights =
-      checked_vector_size_mul<double>(n_nbrs, n_nbrs, "LTSA local weights");
-  if (weights.size() != n_weights) {
-    weights.resize(n_weights);
-  }
   const double constant = 1.0 / static_cast<double>(n_nbrs);
 
   for (std::size_t col = 0; col < n_nbrs; col++) {
@@ -352,7 +282,7 @@ stop_local_weights_computation(LocalWeightsComputationStatus status,
                                int neighborhood) {
   if (status == LOCAL_WEIGHTS_COMPUTATION_NONFINITE) {
     cpp11::stop("LTSA encountered non-finite neighborhood arithmetic during "
-                "centering, scaling, or basis cleanup at neighborhood %d",
+                "centering at neighborhood %d",
                 neighborhood);
   }
   cpp11::stop("LTSA local weight computation failed at neighborhood %d",
@@ -430,11 +360,7 @@ int compute_local_weights_svd_workspace(
   rank = select_local_basis_columns(workspace, workspace.d, false);
   const int dropped = clean_local_basis(workspace.n_nbrs_size,
                                         workspace.basis_columns, workspace.u);
-  if (dropped < 0) {
-    computation_status = LOCAL_WEIGHTS_COMPUTATION_NONFINITE;
-    return 0;
-  }
-  rank = std::max(0, rank - dropped);
+  rank -= dropped;
 
   fill_weights_from_basis(workspace.n_nbrs_size, workspace.basis_columns,
                           workspace.u, workspace.weights);
@@ -486,11 +412,7 @@ int compute_local_weights_gram_workspace(
   rank = select_local_basis_columns(workspace, workspace.values, true);
   const int dropped = clean_local_basis(
       workspace.n_nbrs_size, workspace.basis_columns, workspace.gram);
-  if (dropped < 0) {
-    computation_status = LOCAL_WEIGHTS_COMPUTATION_NONFINITE;
-    return 0;
-  }
-  rank = std::max(0, rank - dropped);
+  rank -= dropped;
 
   fill_weights_from_basis(workspace.n_nbrs_size, workspace.basis_columns,
                           workspace.gram, workspace.weights);

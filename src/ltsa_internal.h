@@ -40,16 +40,6 @@ std::size_t checked_vector_size(std::size_t count, const char *name) {
   return count;
 }
 
-template <typename T>
-std::size_t checked_vector_size_mul(std::size_t lhs, std::size_t rhs,
-                                    const char *name) {
-  const std::size_t max_count = std::vector<T>().max_size();
-  if (lhs != 0 && rhs > max_count / lhs) {
-    cpp11::stop("%s is too large", name);
-  }
-  return lhs * rhs;
-}
-
 struct SvdLocalWeightsWorkspace {
   SvdLocalWeightsWorkspace(std::size_t n_nbrs, std::size_t n_features,
                            int ndim);
@@ -99,8 +89,6 @@ std::size_t checked_triplet_count(std::size_t n_obs, std::size_t n_nbrs,
 
 void checked_append_output(SparseComponents &out, CompactEntry entry);
 
-int checked_lapack_dim(std::size_t value, const char *name);
-
 // R supplies one validated neighborhood per observation, transposed so each
 // neighborhood is contiguous. Native assembly only changes the index base.
 template <typename Indices>
@@ -132,9 +120,6 @@ void fill_weights_from_basis(std::size_t n_nbrs,
 [[noreturn]] void
 stop_local_weights_computation(LocalWeightsComputationStatus status,
                                int neighborhood);
-
-int query_dsyev_workspace(int n, std::vector<double> &gram,
-                          std::vector<double> &values);
 
 bool row_major_copy_within_limit(const cpp11::doubles_matrix<> &x);
 
