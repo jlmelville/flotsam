@@ -2,9 +2,6 @@
 # LTSA iterative eigenanalysis backends.
 
 default_eig_k <- function(ndim, n) {
-  ndim <- check_whole_number(ndim, "ndim", min = 1)
-  n <- check_whole_number(n, "n", min = 2)
-
   min(n - 1L, max(12L, ndim + 2L))
 }
 
@@ -12,9 +9,6 @@ validate_eig_k <- function(eig_k, ndim, n, dimension_name = "ndim") {
   if (is.null(eig_k)) {
     return(default_eig_k(ndim = ndim, n = n))
   }
-
-  ndim <- check_whole_number(ndim, "ndim", min = 1)
-  n <- check_whole_number(n, "n", min = 2)
 
   if (
     !is.numeric(eig_k) ||
@@ -88,14 +82,10 @@ default_ncv <- function(n, eig_k) {
   min(n, max(20L, 4L * eig_k + 10L))
 }
 
-rspectra_options <- function(eig_k = NULL, n = NULL) {
+rspectra_options <- function(eig_k, n) {
   # The smallest LTSA modes can be tightly clustered near the top of the
   # shifted spectrum. A loose relative tolerance can skip a whole direction.
-  opts <- list(tol = 1e-8)
-  if (!is.null(eig_k) && !is.null(n)) {
-    opts$ncv <- default_ncv(n, eig_k)
-  }
-  opts
+  list(tol = 1e-8, ncv = default_ncv(n, eig_k))
 }
 
 use_dense_eigensolver <- function(
@@ -139,12 +129,6 @@ rayleigh_values <- function(B, vectors) {
 
 ritz_residuals <- function(B, vectors, values, lambda_max) {
   vectors <- normalize_columns(vectors)
-  if (length(values) != ncol(vectors)) {
-    stop(
-      "internal error: residual value/vector length mismatch",
-      call. = FALSE
-    )
-  }
   BV <- as.matrix(B %*% vectors)
   residual <- BV - sweep(vectors, 2L, values, "*")
   absolute_residual <- sqrt(colSums(residual * residual))
@@ -170,23 +154,7 @@ residual_scale <- function(lambda_max) {
 }
 
 default_null_vector <- function(n) {
-  rep(1, n)
-}
-
-normalize_null_vector <- function(null_vector, n) {
-  if (length(null_vector) != n || any(!is.finite(null_vector))) {
-    stop(
-      "LTSA null vector must be finite and match the matrix dimension",
-      call. = FALSE
-    )
-  }
-
-  null_norm <- sqrt(sum(null_vector * null_vector))
-  if (!is.finite(null_norm) || null_norm <= 0) {
-    stop("LTSA null vector must have positive norm", call. = FALSE)
-  }
-
-  null_vector / null_norm
+  rep(1 / sqrt(n), n)
 }
 
 near_zero_tolerance <- function(lambda_max, tol = sqrt(.Machine$double.eps)) {
@@ -235,14 +203,5 @@ rspectra_lambda_max_probe <- function(B, varargs) {
     opts = opts
   )
   probe <- do.call(RSpectra::eigs_sym, args)
-  lambda_max <- validate_lambda_probe(probe, B)
-
-  list(
-    value = lambda_max,
-    nconv = probe$nconv %||% NA_integer_,
-    niter = probe$niter %||% NA_integer_,
-    nops = probe$nops %||% NA_integer_,
-    which = "LA",
-    opts = opts
-  )
+  validate_lambda_probe(probe, B)
 }

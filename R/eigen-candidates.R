@@ -3,13 +3,12 @@
 new_eigen_candidates <- function(
   vectors,
   backend,
-  lambda_max = NULL,
+  lambda_max,
   nconv = NA_integer_,
   niter = NA_integer_,
   nops = NA_integer_,
   mprod = NA_integer_,
-  convergence_known = FALSE,
-  converged_columns = ifelse(is.na(nconv), NA_integer_, nconv)
+  convergence_known = FALSE
 ) {
   list(
     vectors = as.matrix(vectors),
@@ -19,8 +18,7 @@ new_eigen_candidates <- function(
     niter = niter,
     nops = nops,
     mprod = mprod,
-    convergence_known = isTRUE(convergence_known),
-    converged_columns = as.integer(converged_columns)
+    convergence_known = convergence_known
   )
 }
 
@@ -29,7 +27,6 @@ new_eigen_candidates <- function(
 auto_candidate_provider <- function(
   B,
   eig_k,
-  lambda_max = NULL,
   verbose = FALSE,
   dense_n = 100L,
   dense_fraction = 0.5
@@ -52,7 +49,6 @@ auto_candidate_provider <- function(
   rspectra_candidate_provider(
     B = B,
     eig_k = eig_k,
-    lambda_max = lambda_max,
     verbose = verbose
   )
 }
@@ -63,25 +59,14 @@ rspectra_candidate_provider <- function(
   B,
   eig_k,
   ...,
-  lambda_max = NULL,
   verbose = FALSE,
   shift_eps = 1e-6
 ) {
   varargs <- list(...)
   n <- ncol(B)
 
-  lambda_probe <- NULL
-  if (is.null(lambda_max)) {
-    report_progress("Finding largest eigenvalue", verbose = verbose)
-    lambda_probe <- rspectra_lambda_max_probe(B, varargs)
-    lambda_max <- lambda_probe$value
-  } else {
-    lambda_max <- validate_backend_lambda_max(
-      lambda_max,
-      B,
-      backend = "RSpectra"
-    )
-  }
+  report_progress("Finding largest eigenvalue", verbose = verbose)
+  lambda_max <- rspectra_lambda_max_probe(B, varargs)
   shift <- lambda_max + shift_margin(lambda_max, shift_eps)
   shifted_operator <- shift_for_smallest(B, shift)
 
@@ -128,44 +113,7 @@ rspectra_candidate_provider <- function(
     nconv = nconv,
     niter = res$niter %||% NA_integer_,
     nops = res$nops %||% NA_integer_,
-    convergence_known = TRUE,
-    converged_columns = ifelse(is.na(nconv), eig_k, nconv)
-  )
-}
-
-irlba_lambda_max_probe <- function(B) {
-  args <- list(
-    A = B,
-    nv = 1L,
-    nu = 0L
-  )
-  probe <- do.call(irlba::irlba, args)
-  lambda_max <- validate_backend_lambda_max(
-    probe$d,
-    B,
-    backend = "irlba"
-  )
-
-  list(
-    value = lambda_max,
-    niter = probe$iter %||% NA_integer_,
-    mprod = probe$mprod %||% NA_integer_,
-    opts = args
-  )
-}
-
-svdr_lambda_max_probe <- function(B) {
-  args <- list(
-    x = B,
-    k = 1L
-  )
-  probe <- do.call(irlba::svdr, args)
-  lambda_max <- validate_backend_lambda_max(probe$d, B, backend = "svdr")
-
-  list(
-    value = lambda_max,
-    mprod = probe$mprod %||% NA_integer_,
-    opts = args
+    convergence_known = TRUE
   )
 }
 
@@ -204,7 +152,6 @@ new_shifted_candidates <- function(
   backend,
   lambda_max,
   niter = NA_integer_,
-  nops = NA_integer_,
   mprod = NA_integer_,
   verbose = FALSE
 ) {
@@ -227,12 +174,8 @@ new_shifted_candidates <- function(
     vectors = scored_candidates$vectors,
     backend = backend,
     lambda_max = lambda_max,
-    nconv = NA_integer_,
     niter = niter,
-    nops = nops,
-    mprod = mprod,
-    convergence_known = FALSE,
-    converged_columns = NA_integer_
+    mprod = mprod
   )
 }
 
@@ -243,24 +186,17 @@ irlba_candidate_provider <- function(
   B,
   eig_k,
   ...,
-  lambda_max = NULL,
   verbose = FALSE,
   shift_eps = 1e-6
 ) {
   varargs <- list(...)
 
-  lambda_probe <- NULL
-  if (is.null(lambda_max)) {
-    report_progress("Finding largest eigenvalue", verbose = verbose)
-    lambda_probe <- irlba_lambda_max_probe(B)
-    lambda_max <- lambda_probe$value
-  } else {
-    lambda_max <- validate_backend_lambda_max(
-      lambda_max,
-      B,
-      backend = "irlba"
-    )
-  }
+  report_progress("Finding largest eigenvalue", verbose = verbose)
+  lambda_max <- validate_backend_lambda_max(
+    irlba::irlba(B, nv = 1L, nu = 0L)$d,
+    B,
+    backend = "irlba"
+  )
   shift <- lambda_max + shift_margin(lambda_max, shift_eps)
   shifted_operator <- shift_for_smallest(B, shift)
 
@@ -294,24 +230,17 @@ svdr_candidate_provider <- function(
   B,
   eig_k,
   ...,
-  lambda_max = NULL,
   verbose = FALSE,
   shift_eps = 1e-6
 ) {
   varargs <- list(...)
 
-  lambda_probe <- NULL
-  if (is.null(lambda_max)) {
-    report_progress("Finding largest eigenvalue", verbose = verbose)
-    lambda_probe <- svdr_lambda_max_probe(B)
-    lambda_max <- lambda_probe$value
-  } else {
-    lambda_max <- validate_backend_lambda_max(
-      lambda_max,
-      B,
-      backend = "svdr"
-    )
-  }
+  report_progress("Finding largest eigenvalue", verbose = verbose)
+  lambda_max <- validate_backend_lambda_max(
+    irlba::svdr(B, k = 1L)$d,
+    B,
+    backend = "svdr"
+  )
   shift <- lambda_max + shift_margin(lambda_max, shift_eps)
   shifted_operator <- shift_for_smallest(B, shift)
 
@@ -336,15 +265,8 @@ svdr_candidate_provider <- function(
   )
 }
 
-# Dense path used by automatic selection and explicit dense requests. The
-# unused controls keep the provider interface uniform across backends.
-dense_candidate_provider <- function(
-  B,
-  eig_k,
-  lambda_max = NULL,
-  verbose = FALSE,
-  backend = "dense_eigen"
-) {
+# Dense path for automatic selection and explicit dense requests.
+dense_candidate_provider <- function(B, eig_k, verbose = FALSE) {
   dense <- as.matrix(B)
   eig <- eigen(dense, symmetric = TRUE)
   take <- order(eig$values)[seq_len(eig_k)]
@@ -353,10 +275,9 @@ dense_candidate_provider <- function(
 
   new_eigen_candidates(
     vectors = vectors,
-    backend = backend,
+    backend = "dense_eigen",
     lambda_max = lambda_max,
     nconv = eig_k,
-    convergence_known = TRUE,
-    converged_columns = eig_k
+    convergence_known = TRUE
   )
 }

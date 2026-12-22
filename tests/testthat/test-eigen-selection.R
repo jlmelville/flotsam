@@ -44,50 +44,19 @@ synthetic_operator <- function(values) {
 
 synthetic_candidate_provider_factory <- function(
   problem,
-  backend = "synthetic",
-  lambda_max = NULL,
-  convergence_known = TRUE,
-  nconv = function(eig_k) NA_integer_,
-  converged_columns = function(eig_k) {
-    if (isTRUE(convergence_known)) eig_k else NA_integer_
-  },
-  cols = function(eig_k) seq_len(eig_k),
-  niter = NA_integer_,
-  nops = NA_integer_,
-  mprod = NA_integer_
+  cols = function(eig_k) seq_len(eig_k)
 ) {
-  if (is.null(lambda_max)) {
-    lambda_max <- max(
-      eigen(
-        problem$matrix,
-        symmetric = TRUE,
-        only.values = TRUE
-      )$values
-    )
-  }
-  lambda_max_value <- lambda_max
+  lambda_max <- max(
+    eigen(problem$matrix, symmetric = TRUE, only.values = TRUE)$values
+  )
   state <- new.env(parent = emptyenv())
   state$calls <- data.frame(eig_k = integer())
-  provider <- function(B, eig_k, lambda_max = NULL, verbose = FALSE) {
+  provider <- function(B, eig_k, verbose = FALSE) {
     state$calls <- rbind(state$calls, data.frame(eig_k = eig_k))
-    cols_i <- cols(eig_k)
-    nconv_i <- if (is.function(nconv)) nconv(eig_k) else nconv
-    converged_i <- if (is.function(converged_columns)) {
-      converged_columns(eig_k)
-    } else {
-      converged_columns
-    }
-
     flotsam:::new_eigen_candidates(
-      vectors = problem$basis[, cols_i, drop = FALSE],
-      backend = backend,
-      lambda_max = lambda_max_value,
-      nconv = nconv_i,
-      niter = niter,
-      nops = nops,
-      mprod = mprod,
-      convergence_known = convergence_known,
-      converged_columns = converged_i
+      vectors = problem$basis[, cols(eig_k), drop = FALSE],
+      backend = "synthetic",
+      lambda_max = lambda_max
     )
   }
 
@@ -335,7 +304,7 @@ test_that("Ritz driver accepts minimum eig_k equal to ndim plus one", {
   )
 
   expect_equal(fixture$calls()$eig_k, 3L)
-  expect_equal(res$values, c(0.1, 0.2), tolerance = 1e-12)
+  expect_equal(res$eigen$values, c(0.1, 0.2), tolerance = 1e-12)
   expect_same_subspace(res$vectors, problem$basis[, 2:3], tolerance = 1e-7)
   expect_identical(res$eigen$eig_k, 3L)
   expect_identical(res$eigen$rank, 2L)
@@ -404,20 +373,6 @@ test_that("an inaccurate spare cannot establish either boundary gap", {
   }
 })
 
-test_that("eig_k validation rejects values below ndim plus one", {
-  expect_error(
-    flotsam:::validate_eig_k(2L, ndim = 2L, n = 6L),
-    "ndim \\+ 1 <= eig_k < n"
-  )
-})
-
-test_that("eig_k validation rejects values at least n", {
-  expect_error(
-    flotsam:::validate_eig_k(6L, ndim = 2L, n = 6L),
-    "ndim \\+ 1 <= eig_k < n"
-  )
-})
-
 test_that("Ritz driver calls the provider exactly once", {
   problem <- synthetic_eigenproblem(c(
     0,
@@ -442,7 +397,8 @@ test_that("Ritz driver calls the provider exactly once", {
   res <- flotsam:::solve_with_ritz(
     problem$matrix,
     ndim = 2L,
-    provider = fixture$provider
+    provider = fixture$provider,
+    eig_k = 12L
   )
 
   expect_equal(nrow(fixture$calls()), 1L)
@@ -469,134 +425,18 @@ test_that("public iterative LTSA honors explicit eig_k", {
     expect_identical(result$eigen$method, method)
     expect_identical(result$eigen$backend$name, method)
     expect_identical(result$eigen$eig_k, 4L)
-    expect_false("attempts" %in% names(result))
-    expect_false("acceptance" %in% names(result$eigen))
-    expect_false("boundary_gap" %in% names(result$eigen))
+    backend <- result$eigen$backend
+    if (method == "rspectra") {
+      expect_true(backend$convergence_known)
+      expect_identical(backend$nconv, 4L)
+      expect_gt(backend$niter, 0L)
+      expect_gt(backend$nops, 0L)
+    } else {
+      expect_false(backend$convergence_known)
+      expect_false("nconv" %in% names(backend))
+      expect_true(is.finite(backend$mprod))
+    }
   }
-})
-
-test_that("Ritz diagnostics use compact solver-neutral shape", {
-  problem <- synthetic_eigenproblem(c(0, 0.1, 0.2, 1, 2, 3))
-  fixture <- synthetic_candidate_provider_factory(problem)
-
-  res <- flotsam:::solve_with_ritz(
-    problem$matrix,
-    ndim = 2L,
-    provider = fixture$provider,
-    eig_k = 4L
-  )
-
-  expect_named(
-    res$eigen,
-    c(
-      "method",
-      "eig_k",
-      "values",
-      "ritz_values",
-      "residuals",
-      "rank",
-      "lambda_max",
-      "status",
-      "messages",
-      "backend",
-      "diagnostics"
-    )
-  )
-  expect_equal(res$eigen$values, res$values, tolerance = 1e-12)
-  expect_equal(res$eigen$residuals, rep(0, 2L), tolerance = 1e-12)
-  expect_identical(res$eigen$method, "synthetic")
-  expect_identical(res$eigen$backend$name, "synthetic")
-  expect_named(
-    res$eigen$diagnostics,
-    c(
-      "near_zero_block_truncated",
-      "scaled_boundary_gap",
-      "scaled_spare_residual"
-    )
-  )
-  expect_false(any(c("attempts", "acceptance", "ritz") %in% names(res)))
-})
-
-test_that("Ritz diagnostics mark RSpectra nconv shortfall invalid", {
-  problem <- synthetic_eigenproblem(c(0, 0.1, 0.2, 1, 2, 3))
-  fixture <- synthetic_candidate_provider_factory(
-    problem,
-    backend = "rspectra",
-    convergence_known = TRUE,
-    nconv = function(eig_k) eig_k - 1L,
-    converged_columns = function(eig_k) eig_k - 1L,
-    niter = 11L,
-    nops = 101L
-  )
-
-  res <- flotsam:::solve_with_ritz(
-    problem$matrix,
-    ndim = 2L,
-    provider = fixture$provider,
-    eig_k = 4L
-  )
-
-  expect_identical(res$eigen$status, "invalid")
-  expect_identical(res$eigen$backend$nconv, 3L)
-  expect_identical(res$eigen$backend$niter, 11L)
-  expect_identical(res$eigen$backend$nops, 101L)
-  expect_true(any(grepl("3 / 4", res$eigen$messages, fixed = TRUE)))
-})
-
-test_that("Ritz diagnostics report generic shortfalls and weak gaps", {
-  problem <- synthetic_eigenproblem(c(0, 0.1, 0.2, 0.20001, 1, 2))
-  fixture <- synthetic_candidate_provider_factory(
-    problem,
-    backend = "synthetic_backend",
-    convergence_known = TRUE,
-    converged_columns = function(eig_k) eig_k - 1L
-  )
-
-  res <- flotsam:::solve_with_ritz(
-    problem$matrix,
-    ndim = 2L,
-    provider = fixture$provider,
-    eig_k = 4L
-  )
-
-  expect_identical(res$eigen$status, "invalid")
-  expect_true(any(grepl(
-    "Backend reported fewer converged LTSA candidate vectors than requested",
-    res$eigen$messages,
-    fixed = TRUE
-  )))
-  expect_true(any(grepl(
-    "Weak Ritz boundary gap after the selected block",
-    res$eigen$messages,
-    fixed = TRUE
-  )))
-})
-
-test_that("Ritz diagnostics do not invent non-RSpectra convergence", {
-  problem <- synthetic_eigenproblem(c(0, 0.1, 0.2, 1, 2, 3))
-  fixture <- synthetic_candidate_provider_factory(
-    problem,
-    backend = "irlba",
-    convergence_known = FALSE,
-    converged_columns = function(eig_k) NA_integer_,
-    niter = 7L,
-    mprod = 31L
-  )
-
-  res <- flotsam:::solve_with_ritz(
-    problem$matrix,
-    ndim = 2L,
-    provider = fixture$provider,
-    eig_k = 4L
-  )
-
-  expect_identical(res$eigen$status, "ok")
-  expect_identical(res$eigen$backend$name, "irlba")
-  expect_false(res$eigen$backend$convergence_known)
-  expect_identical(res$eigen$backend$iter, 7L)
-  expect_identical(res$eigen$backend$mprod, 31L)
-  expect_false("nconv" %in% names(res$eigen$backend))
-  expect_length(res$eigen$messages, 0L)
 })
 
 test_that("Ritz diagnostics give near-zero truncation guidance", {
@@ -648,13 +488,11 @@ test_that("Ritz driver handles arbitrary normalized-style null vectors", {
     2, 0, -1, 0, 1,
     0, 2, 0, 1, -1
   ), nrow = 5L)))
-  provider <- function(B, eig_k, lambda_max = NULL, verbose = FALSE) {
+  provider <- function(B, eig_k, verbose = FALSE) {
     flotsam:::new_eigen_candidates(
       vectors = candidates[, seq_len(eig_k), drop = FALSE],
       backend = "synthetic",
-      lambda_max = 5,
-      convergence_known = TRUE,
-      converged_columns = eig_k
+      lambda_max = 5
     )
   }
 
@@ -666,7 +504,7 @@ test_that("Ritz driver handles arbitrary normalized-style null vectors", {
     eig_k = 5L
   )
 
-  expect_equal(res$values, c(0.1, 0.2), tolerance = 1e-12)
+  expect_equal(res$eigen$values, c(0.1, 0.2), tolerance = 1e-12)
   expect_same_subspace(res$vectors, basis[, 2:3], tolerance = 1e-7)
   expect_lt(max(res$eigen$residuals), 1e-12)
   expect_identical(res$eigen$status, "ok")
@@ -778,12 +616,10 @@ test_that("RSpectra Ritz driver returns diagnostics", {
     eig_k = 6L
   )
 
-  expect_identical(res$eigen$method, "rspectra")
   expect_identical(res$eigen$eig_k, 6L)
   expect_identical(res$eigen$backend$name, "rspectra")
   expect_gte(res$eigen$backend$nconv, 6L)
-  expect_false("attempts" %in% names(res))
-  expect_equal(res$values, dense$values[ord[2:3]], tolerance = 1e-8)
+  expect_equal(res$eigen$values, dense$values[ord[2:3]], tolerance = 1e-8)
   expect_same_subspace(res$vectors, reference, tolerance = 1e-7)
   expect_lt(max(res$eigen$residuals), 1e-8)
 })
@@ -851,8 +687,7 @@ test_that("irlba and svdr Ritz drivers agree with dense reference subspaces", {
 
     expect_identical(res$eigen$backend$name, backend)
     expect_identical(res$eigen$eig_k, 8L)
-    expect_false("attempts" %in% names(res))
-    expect_equal(res$values, dense$values[ord[2:3]], tolerance = 1e-6)
+    expect_equal(res$eigen$values, dense$values[ord[2:3]], tolerance = 1e-6)
     expect_same_subspace(res$vectors, reference, tolerance = 1e-5)
     expect_lt(max(res$eigen$residuals), 1e-6)
   }

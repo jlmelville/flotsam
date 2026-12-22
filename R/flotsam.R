@@ -393,12 +393,9 @@ ltsa <-
     }
 
     operator <- B
-    null_vector <- default_null_vector(nrow(operator))
     if (validated$normalize) {
       report_progress("Forming normalized Bsym", verbose = validated$verbose)
       normalization <- normalize_sparse_operator(operator)
-      inv_sqrt_diagonal <- normalization$inv_sqrt_diagonal
-      null_vector <- normalization$null_vector
       operator <- normalization$normalized_operator
     }
 
@@ -408,6 +405,13 @@ ltsa <-
 
     report_progress("Performing eigenanalysis", verbose = validated$verbose)
 
+    # Projection and the lower-energy check share the same unit vector.
+    null_vector <- if (validated$normalize) {
+      q <- normalization$null_vector
+      q / sqrt(sum(q * q))
+    } else {
+      default_null_vector(nrow(operator))
+    }
     eigenanalysis <- tryCatch(
       {
         run_eigenanalysis(
@@ -433,7 +437,7 @@ ltsa <-
     )
     spectral_embedding <- eigenanalysis$vectors
     if (validated$normalize) {
-      spectral_embedding <- inv_sqrt_diagonal * spectral_embedding
+      spectral_embedding <- normalization$inv_sqrt_diagonal * spectral_embedding
     }
     dimnames(spectral_embedding) <- spectral_dimnames
     embedding <- spectral_embedding[,
