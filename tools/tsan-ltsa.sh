@@ -25,7 +25,7 @@ repo_root=$(CDPATH='' cd -- "$script_dir/.." && pwd)
 
 cd "$repo_root"
 
-required_commands=(g++ mktemp)
+required_commands=(g++ mktemp Rscript)
 for required_command in "${required_commands[@]}"; do
   if ! command -v "$required_command" >/dev/null 2>&1; then
     printf '%s: required command not found: %s\n' \
@@ -45,12 +45,13 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
+rnndescent_include=$(Rscript --vanilla -e 'cat(system.file("include", package = "rnndescent", mustWork = TRUE))')
 test_executable="$scratch_dir/ltsa-parallel-reduce-tsan"
 g++ \
   -std=gnu++17 \
   -pthread \
   -Isrc \
-  -Iinst/include \
+  -isystem "$rnndescent_include" \
   -Wall \
   -Wextra \
   -Wpedantic \

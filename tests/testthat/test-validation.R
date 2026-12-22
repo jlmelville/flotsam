@@ -150,27 +150,6 @@ test_that("dimension and neighborhood arguments are validated", {
   )
 })
 
-test_that("removed assembly memory controls are rejected through dots", {
-  base_args <- list(
-    X = iris[1:10, ],
-    nn_method = "exact",
-    n_neighbors = 8L
-  )
-
-  for (argument in c("copy_max_mib", "assembly_max_mib")) {
-    args <- base_args
-    args[[argument]] <- 0
-    expect_error(
-      do.call(ltsa, args),
-      paste0(
-        "^Argument `",
-        argument,
-        '` is not supported for eig_method = "auto"$'
-      )
-    )
-  }
-})
-
 test_that("effective neighborhood size is validated before processing", {
   set.seed(101)
   X <- matrix(stats::rnorm(6L * 4L), nrow = 6L, ncol = 4L)

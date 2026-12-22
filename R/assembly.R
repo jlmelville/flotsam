@@ -10,12 +10,10 @@ assemble_alignment_matrix <- function(
   weight_idx <- effective_weight_indices(nn_idx, include_self)
   k <- ncol(weight_idx)
 
-  if (verbose) {
-    report_progress(
-      "Computing local weights and assembling sparse matrix",
-      verbose = verbose
-    )
-  }
+  report_progress(
+    "Computing local weights and assembling sparse matrix",
+    verbose = verbose
+  )
   transposed_neighbor_indices <- t(weight_idx)
   components <- if (n_assembly_threads == 1L) {
     assemble_local_weights(X, transposed_neighbor_indices, k, ndim)
@@ -37,7 +35,15 @@ assemble_alignment_matrix <- function(
     )
   )
   diagnostics <- extract_assembly_diagnostics(components)
-  log_assembly_diagnostics(diagnostics, verbose)
+  report_progress(
+    "LTSA assembly route: ",
+    diagnostics$assembly_route,
+    "; assembly workers requested/active: ",
+    diagnostics$requested_assembly_threads,
+    "/",
+    diagnostics$effective_assembly_threads,
+    verbose = verbose
+  )
   B <- components_to_dgCMatrix(components, n)
 
   list(
@@ -65,24 +71,7 @@ extract_assembly_diagnostics <- function(components) {
     "requested_assembly_threads",
     "effective_assembly_threads"
   )
-  components[intersect(fields, names(components))]
-}
-
-log_assembly_diagnostics <- function(diagnostics, verbose) {
-  if (!verbose) {
-    return(invisible(NULL))
-  }
-
-  report_progress(
-    "LTSA assembly route: ",
-    diagnostics$assembly_route,
-    "; assembly workers requested/active: ",
-    diagnostics$requested_assembly_threads,
-    "/",
-    diagnostics$effective_assembly_threads,
-    verbose = verbose
-  )
-  invisible(NULL)
+  components[fields]
 }
 
 components_to_dgCMatrix <- function(components, n) {

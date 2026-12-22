@@ -16,11 +16,14 @@ Roxygen: list(markdown = TRUE)
 URL: https://jlmelville.github.io/flotsam/,
     https://github.com/jlmelville/flotsam
 BugReports: https://github.com/jlmelville/flotsam/issues
+Depends:
+    R (>= 3.0.2)
 LinkingTo: 
-    cpp11
+    cpp11,
+    rnndescent (>= 0.3.0)
 Imports: 
     Matrix,
-    rnndescent (>= 0.0.10),
+    rnndescent (>= 0.3.0),
     irlba,
     RSpectra,
     methods

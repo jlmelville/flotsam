@@ -40,7 +40,7 @@ struct ParallelWorkerDiagnostics {
 
 struct TriangularSlotPlan {
   std::vector<std::size_t> column_starts;
-  std::vector<std::size_t> column_counts;
+  std::size_t pairs_per_obs;
   std::vector<std::size_t> slot_offsets;
 };
 
@@ -80,37 +80,20 @@ int compute_parallel_local_weights(const double *x_data, std::size_t n_obs,
   return 0;
 }
 
-template <typename T>
-void checked_resize_vector(std::vector<T> &out, std::size_t n,
-                           const char *name) {
-  checked_vector_size<T>(n, name);
-  try {
-    out.resize(n);
-  } catch (const std::bad_alloc &) {
-    cpp11::stop("Unable to allocate %s", name);
-  } catch (const std::length_error &) {
-    cpp11::stop("%s is too large", name);
-  }
-}
-
-TriangularSlotPlan assign_triangular_two_pass_slots_flat(const int *value_ptr,
-                                                         std::size_t n_obs,
-                                                         std::size_t n_nbrs) {
-  checked_triplet_count(n_obs, n_nbrs, "value_n_nbrs");
-
+TriangularSlotPlan plan_triangular_slots(std::size_t n_obs,
+                                         const int *value_ptr,
+                                         std::size_t n_nbrs) {
   TriangularSlotPlan plan;
-  const std::size_t tri_count = triangular_pair_count(n_nbrs);
-  plan.column_counts.assign(
-      checked_vector_size<std::size_t>(n_obs, "triangular LTSA column counts"),
-      0);
-  checked_resize_vector(
-      plan.slot_offsets,
-      checked_size_mul(n_obs, tri_count,
-                       "Too many triangular LTSA slot offsets"),
-      "triangular LTSA slot offsets");
+  // k <= n, so k*(k+1)/2 fits within the n*k graph. Only the flat
+  // staging array needs a product bound. It also bounds every prefix sum.
+  plan.pairs_per_obs = n_nbrs * (n_nbrs + 1) / 2;
+  if (plan.pairs_per_obs > plan.slot_offsets.max_size() / n_obs) {
+    cpp11::stop("Too many triangular LTSA slot offsets");
+  }
+  plan.slot_offsets.resize(n_obs * plan.pairs_per_obs);
+  plan.column_starts.resize(n_obs + 1);
 
-  std::vector<int> neighbor_indices(
-      checked_vector_size<int>(n_nbrs, "parallel LTSA neighborhood indices"));
+  std::vector<int> neighbor_indices(n_nbrs);
   for (std::size_t obs = 0; obs < n_obs; obs++) {
     if (obs % 64 == 0) {
       cpp11::check_user_interrupt();
@@ -119,34 +102,24 @@ TriangularSlotPlan assign_triangular_two_pass_slots_flat(const int *value_ptr,
 
     fill_flat_neighbors_zero_based(value_ptr, offset, neighbor_indices);
 
-    const std::size_t obs_tri_offset = obs * tri_count;
+    std::size_t pair_offset = obs * plan.pairs_per_obs;
     for (std::size_t local_col = 0; local_col < n_nbrs; local_col++) {
       for (std::size_t local_row = 0; local_row <= local_col; local_row++) {
         const int global_row = neighbor_indices[local_row];
         const int global_col = neighbor_indices[local_col];
         const int col = std::max(global_row, global_col);
-        const std::size_t pair_offset =
-            obs_tri_offset + triangular_pair_offset(local_col, local_row);
-        plan.slot_offsets[pair_offset] = plan.column_counts[col];
-        plan.column_counts[col] =
-            checked_size_add(plan.column_counts[col], 1,
-                             "Too many triangular LTSA contributions to stage");
+        auto &count = plan.column_starts[col + 1];
+        plan.slot_offsets[pair_offset++] = count++;
       }
     }
   }
 
-  plan.column_starts.assign(
-      checked_vector_size<std::size_t>(
-          checked_size_add(n_obs, 1, "Too many triangular LTSA column starts"),
-          "triangular LTSA column starts"),
-      0);
+  // Convert counts to the start and end of each column in the flat arrays.
   for (std::size_t col = 0; col < n_obs; col++) {
     if (col % 64 == 0) {
       cpp11::check_user_interrupt();
     }
-    plan.column_starts[col + 1] =
-        checked_size_add(plan.column_starts[col], plan.column_counts[col],
-                         "Too many triangular LTSA contributions to stage");
+    plan.column_starts[col + 1] += plan.column_starts[col];
   }
   return plan;
 }
@@ -157,7 +130,7 @@ struct ParallelTriangularFillWorker {
   const int *value_ptr;
   std::size_t n_obs;
   std::size_t n_nbrs;
-  std::size_t tri_count;
+  std::size_t pairs_per_obs;
   int ndim;
   const std::vector<std::size_t> *column_starts;
   const std::vector<std::size_t> *slot_offsets;
@@ -182,17 +155,15 @@ struct ParallelTriangularFillWorker {
         break;
       }
 
-      const std::size_t obs_tri_offset = obs * tri_count;
+      std::size_t pair_offset = obs * pairs_per_obs;
       for (std::size_t local_col = 0; local_col < n_nbrs; local_col++) {
         for (std::size_t local_row = 0; local_row <= local_col; local_row++) {
           const int global_row = neighbor_indices[local_row];
           const int global_col = neighbor_indices[local_col];
           const int row = std::min(global_row, global_col);
           const int col = std::max(global_row, global_col);
-          const std::size_t pair_offset =
-              obs_tri_offset + triangular_pair_offset(local_col, local_row);
           const std::size_t pos =
-              (*column_starts)[col] + (*slot_offsets)[pair_offset];
+              (*column_starts)[col] + (*slot_offsets)[pair_offset++];
           (*raw_rows)[pos] = row;
           (*raw_values)[pos] = weights[local_col * n_nbrs + local_row];
         }
@@ -201,88 +172,25 @@ struct ParallelTriangularFillWorker {
   }
 };
 
-std::vector<std::vector<CompactEntry>>
+TriangularColumns
 reduce_raw_columns_parallel(const std::vector<std::size_t> &column_starts,
-                            const std::vector<std::size_t> &column_counts,
                             const std::vector<int> &raw_rows,
                             const std::vector<double> &raw_values,
                             std::size_t n_obs, std::size_t n_threads) {
-  checked_vector_size<CompactEntry>(n_obs, "parallel LTSA reduced column");
   std::vector<pforr::IndexRange> ranges =
       pforr::split_input_range(pforr::IndexRange(0, n_obs), n_threads, 1);
-  std::vector<std::vector<CompactEntry>> reduced_columns(
-      checked_vector_size<std::vector<CompactEntry>>(
-          n_obs, "parallel LTSA reduced column containers"));
-  checked_vector_size<double>(n_obs, "parallel LTSA reduction row sums");
-  checked_vector_size<int>(n_obs, "parallel LTSA reduction row markers");
-  checked_vector_size<int>(std::min(n_obs, static_cast<std::size_t>(1024)),
-                           "parallel LTSA reduction touched rows");
-  std::vector<flotsam_detail::ParallelReduceWorkspace> workspaces;
-  workspaces.reserve(
-      checked_vector_size<flotsam_detail::ParallelReduceWorkspace>(
-          ranges.size(), "parallel LTSA reduction workspaces"));
+  TriangularColumns reduced_columns(n_obs);
+  std::vector<flotsam_detail::ColumnAccumulator> workspaces;
+  workspaces.reserve(ranges.size());
   for (std::size_t chunk = 0; chunk < ranges.size(); chunk++) {
     workspaces.emplace_back(n_obs);
   }
 
-  flotsam_detail::reduce_raw_columns_parallel_core(
-      column_starts, column_counts, raw_rows, raw_values, reduced_columns,
-      workspaces, n_threads);
+  flotsam_detail::reduce_raw_columns_parallel_core(column_starts, raw_rows,
+                                                   raw_values, reduced_columns,
+                                                   workspaces, n_threads);
   cpp11::check_user_interrupt();
   return reduced_columns;
-}
-
-SparseComponents finalize_triangular_columns(
-    const std::vector<std::vector<CompactEntry>> &columns) {
-  const std::size_t n_obs = columns.size();
-  SparseComponents out;
-  checked_resize_vector(out.p, n_obs + 1, "parallel LTSA column pointers");
-  std::vector<std::size_t> next(
-      checked_vector_size<std::size_t>(n_obs, "parallel LTSA column counts"),
-      0);
-  for (std::size_t col = 0; col < n_obs; col++) {
-    if (col % 64 == 0) {
-      cpp11::check_user_interrupt();
-    }
-    next[col] += columns[col].size();
-    for (const auto &entry : columns[col]) {
-      if (entry.row != static_cast<int>(col)) {
-        ++next[entry.row];
-      }
-    }
-  }
-
-  std::size_t total = 0;
-  for (std::size_t col = 0; col < n_obs; col++) {
-    const std::size_t count = next[col];
-    if (count > CSC_INT_MAX - total) {
-      cpp11::stop("Too many non-zero slots for a dgCMatrix");
-    }
-    next[col] = total;
-    total += count;
-    out.p[col + 1] = static_cast<int>(total);
-  }
-  checked_resize_vector(out.i, total, "parallel LTSA row indices");
-  checked_resize_vector(out.x, total, "parallel LTSA values");
-
-  // Reduction sorted the unique rows <= col. Mirrored rows > col arrive
-  // afterwards in increasing order as we visit the remaining columns.
-  for (std::size_t col = 0; col < n_obs; col++) {
-    if (col % 64 == 0) {
-      cpp11::check_user_interrupt();
-    }
-    for (const auto &entry : columns[col]) {
-      const auto pos = next[col]++;
-      out.i[pos] = entry.row;
-      out.x[pos] = entry.value;
-      if (entry.row != static_cast<int>(col)) {
-        const auto mirror = next[entry.row]++;
-        out.i[mirror] = static_cast<int>(col);
-        out.x[mirror] = entry.value;
-      }
-    }
-  }
-  return out;
 }
 
 ParallelWorkerDiagnostics combine_worker_diagnostics(
@@ -316,20 +224,18 @@ void stop_on_parallel_worker_failure(
   }
 }
 
-std::vector<std::vector<CompactEntry>> assemble_triangular_columns(
+TriangularColumns assemble_triangular_columns(
     const cpp11::doubles_matrix<> &x, const int *value_ptr,
     std::size_t n_neighbors, int ndim,
     std::vector<ParallelWorkerDiagnostics> &worker_diagnostics) {
   const auto n_obs = static_cast<std::size_t>(x.nrow());
   const std::size_t effective_threads = worker_diagnostics.size();
   TriangularSlotPlan slot_plan =
-      assign_triangular_two_pass_slots_flat(value_ptr, n_obs, n_neighbors);
+      plan_triangular_slots(n_obs, value_ptr, n_neighbors);
 
-  const std::size_t raw_count = slot_plan.column_starts[n_obs];
-  std::vector<int> raw_rows;
-  std::vector<double> raw_values;
-  checked_resize_vector(raw_rows, raw_count, "raw LTSA row buffer");
-  checked_resize_vector(raw_values, raw_count, "raw LTSA value buffer");
+  const std::size_t raw_count = slot_plan.slot_offsets.size();
+  std::vector<int> raw_rows(raw_count);
+  std::vector<double> raw_values(raw_count);
 
   {
     const auto offsets = std::move(slot_plan.slot_offsets);
@@ -351,8 +257,7 @@ std::vector<std::vector<CompactEntry>> assemble_triangular_columns(
     }
 
     std::vector<ParallelLocalWeightsWorkspace> workspaces;
-    workspaces.reserve(checked_vector_size<ParallelLocalWeightsWorkspace>(
-        effective_threads, "parallel LTSA worker workspaces"));
+    workspaces.reserve(effective_threads);
     for (std::size_t chunk = 0; chunk < effective_threads; chunk++) {
       workspaces.emplace_back(n_neighbors, static_cast<std::size_t>(x.ncol()),
                               ndim, use_svd_route, row_major_ptr != nullptr);
@@ -363,7 +268,7 @@ std::vector<std::vector<CompactEntry>> assemble_triangular_columns(
                                         value_ptr,
                                         n_obs,
                                         n_neighbors,
-                                        triangular_pair_count(n_neighbors),
+                                        slot_plan.pairs_per_obs,
                                         ndim,
                                         &slot_plan.column_starts,
                                         &offsets,
@@ -376,8 +281,7 @@ std::vector<std::vector<CompactEntry>> assemble_triangular_columns(
     cpp11::check_user_interrupt();
     stop_on_parallel_worker_failure(worker_diagnostics);
   }
-  return reduce_raw_columns_parallel(slot_plan.column_starts,
-                                     slot_plan.column_counts, raw_rows,
+  return reduce_raw_columns_parallel(slot_plan.column_starts, raw_rows,
                                      raw_values, n_obs, effective_threads);
 }
 
@@ -395,9 +299,7 @@ std::vector<std::vector<CompactEntry>> assemble_triangular_columns(
       pforr::IndexRange(0, n_obs), requested_thread_count, 1);
   const std::size_t effective_threads = obs_ranges.size();
 
-  std::vector<ParallelWorkerDiagnostics> worker_diagnostics(
-      checked_vector_size<ParallelWorkerDiagnostics>(
-          effective_threads, "parallel LTSA worker diagnostics"));
+  std::vector<ParallelWorkerDiagnostics> worker_diagnostics(effective_threads);
   SparseComponents components =
       finalize_triangular_columns(assemble_triangular_columns(
           x, value_ptr, n_neighbors, ndim, worker_diagnostics));

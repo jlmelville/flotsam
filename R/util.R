@@ -6,29 +6,12 @@
   }
 }
 
-format_timestamp <- function() {
-  format(Sys.time(), "%T")
-}
-
-# Message with a time stamp, controlled explicitly by verbose or force.
-report_progress <-
-  function(
-    ...,
-    verbose = FALSE,
-    domain = NULL,
-    appendLF = TRUE,
-    force = FALSE,
-    time_stamp = TRUE
-  ) {
-    if (force || isTRUE(verbose)) {
-      msg <- ""
-      if (time_stamp) {
-        msg <- paste0(format_timestamp(), " ")
-      }
-      message(msg, ..., domain = domain, appendLF = appendLF)
-      utils::flush.console()
-    }
+report_progress <- function(..., verbose) {
+  if (verbose) {
+    message(format(Sys.time(), "%T"), " ", ...)
+    utils::flush.console()
   }
+}
 
 # Halve before adding so the midpoint stays finite even at extreme offsets.
 center_input_columns <- function(X) {

@@ -5,10 +5,7 @@ namespace {
 class EffectiveComponentSet {
 public:
   explicit EffectiveComponentSet(std::size_t n_obs)
-      : parent_(checked_vector_size<int>(n_obs, "component parents")),
-        tree_size_(
-            checked_vector_size<std::size_t>(n_obs, "component tree sizes"),
-            1) {
+      : parent_(n_obs), tree_size_(n_obs, 1) {
     for (std::size_t obs = 0; obs < n_obs; obs++) {
       if (obs % 64 == 0) {
         cpp11::check_user_interrupt();
@@ -70,12 +67,10 @@ private:
     }
   }
 
-  std::vector<int> root_labels(
-      checked_vector_size<int>(n_obs_size, "component root labels"), -1);
-  std::vector<int> membership(
-      checked_vector_size<int>(n_obs_size, "component membership"));
+  std::vector<int> root_labels(n_obs_size, -1);
+  std::vector<int> membership(n_obs_size);
   std::vector<int> sizes;
-  sizes.reserve(checked_vector_size<int>(n_obs_size, "component sizes"));
+  sizes.reserve(n_obs_size);
   for (std::size_t obs = 0; obs < n_obs_size; obs++) {
     if (obs % 64 == 0) {
       cpp11::check_user_interrupt();

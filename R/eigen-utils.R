@@ -97,12 +97,12 @@ use_dense_eigensolver <- function(
   n <= dense_n || eig_k >= dense_fraction * n
 }
 
-shift_margin <- function(lambda_max, shift_eps = 1e-6) {
-  scale <- max(1, abs(lambda_max))
-  max(shift_eps * scale, 100 * .Machine$double.eps * scale)
-}
+default_shift_eps <- 1e-6
 
-shift_for_smallest <- function(B, shift) {
+shift_for_smallest <- function(B, lambda_max, shift_eps) {
+  scale <- max(1, abs(lambda_max))
+  margin <- max(shift_eps * scale, 100 * .Machine$double.eps * scale)
+  shift <- lambda_max + margin
   shifted <- shift * Matrix::Diagonal(nrow(B)) - B
   if (methods::is(shifted, "sparseMatrix")) {
     shifted <- methods::as(shifted, "generalMatrix")

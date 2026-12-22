@@ -573,41 +573,19 @@ test_that("verbose output describes computed and precomputed neighbor handling",
     n_assembly_threads = 3L,
     verbose = TRUE
   )
-  expect_true(any(grepl(
-    "Using precomputed nearest-neighbor graph with k = 6",
-    precomputed_messages,
-    fixed = TRUE
-  )))
-  expect_true(any(grepl(
-    "Ignoring n_threads = 2 because precomputed nearest-neighbor graph was supplied",
-    precomputed_messages,
-    fixed = TRUE
-  )))
-  expect_true(any(grepl(
-    "assembly workers requested/active: 3/",
-    precomputed_messages,
-    fixed = TRUE
-  )))
-  expect_true(any(grepl(
-    "Assembling LTSA matrix",
-    precomputed_messages,
-    fixed = TRUE
-  )))
-  expect_false(any(grepl(
-    "Getting neighborhoods",
-    precomputed_messages,
-    fixed = TRUE
-  )))
-  expect_false(any(grepl(
-    "raw staging memory estimate",
-    precomputed_messages,
-    fixed = TRUE
-  )))
-  expect_false(any(grepl(
-    "row-major|fallback|modeled|memory cap",
-    precomputed_messages,
-    ignore.case = TRUE
-  )))
+  expect_identical(
+    sub("^[0-9]{2}:[0-9]{2}:[0-9]{2} ", "", precomputed_messages),
+    c(
+      "Using precomputed nearest-neighbor graph with k = 6",
+      "Ignoring n_threads = 2 because precomputed nearest-neighbor graph was supplied",
+      "Assembling LTSA matrix",
+      "Computing local weights and assembling sparse matrix",
+      paste0(
+        "LTSA assembly route: parallel_triangular_two_pass",
+        "; assembly workers requested/active: 3/3"
+      )
+    )
+  )
 })
 
 test_that("search retains neighbors under translation and global rescaling", {

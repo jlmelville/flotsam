@@ -59,7 +59,7 @@ rspectra_candidate_provider <- function(
   eig_k,
   ...,
   verbose = FALSE,
-  shift_eps = 1e-6,
+  shift_eps = default_shift_eps,
   shift_invert = FALSE
 ) {
   varargs <- list(...)
@@ -77,8 +77,7 @@ rspectra_candidate_provider <- function(
       opts = opts
     )
   } else {
-    shift <- lambda_max + shift_margin(lambda_max, shift_eps)
-    shifted_operator <- shift_for_smallest(B, shift)
+    shifted_operator <- shift_for_smallest(B, lambda_max, shift_eps)
     report_progress("Decomposing shifted matrix", verbose = verbose)
     res <- RSpectra::eigs_sym(
       shifted_operator,
@@ -195,7 +194,7 @@ irlba_candidate_provider <- function(
   eig_k,
   ...,
   verbose = FALSE,
-  shift_eps = 1e-6
+  shift_eps = default_shift_eps
 ) {
   varargs <- list(...)
 
@@ -205,8 +204,7 @@ irlba_candidate_provider <- function(
     B,
     backend = "irlba"
   )
-  shift <- lambda_max + shift_margin(lambda_max, shift_eps)
-  shifted_operator <- shift_for_smallest(B, shift)
+  shifted_operator <- shift_for_smallest(B, lambda_max, shift_eps)
 
   report_progress("Decomposing shifted matrix", verbose = verbose)
   args <- merge_named_lists(
@@ -239,7 +237,7 @@ svdr_candidate_provider <- function(
   eig_k,
   ...,
   verbose = FALSE,
-  shift_eps = 1e-6
+  shift_eps = default_shift_eps
 ) {
   varargs <- list(...)
 
@@ -249,8 +247,7 @@ svdr_candidate_provider <- function(
     B,
     backend = "svdr"
   )
-  shift <- lambda_max + shift_margin(lambda_max, shift_eps)
-  shifted_operator <- shift_for_smallest(B, shift)
+  shifted_operator <- shift_for_smallest(B, lambda_max, shift_eps)
 
   report_progress("Decomposing shifted matrix", verbose = verbose)
   args <- merge_named_lists(

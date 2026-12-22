@@ -24,7 +24,7 @@ script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH='' cd -- "$script_dir/.." && pwd)
 cd "$repo_root"
 
-required_commands=(Rscript g++ clang++ clang-format mktemp)
+required_commands=(Rscript g++ clang++ clang-format)
 for required_command in "${required_commands[@]}"; do
   if ! command -v "$required_command" >/dev/null 2>&1; then
     printf '%s: required command not found: %s\n' \
@@ -49,22 +49,17 @@ if [[ $formatter_version != "$required_formatter_version" ]]; then
 fi
 
 r_include=$(Rscript --vanilla -e 'cat(R.home("include"))')
-cpp11_include=$(Rscript --vanilla -e 'cat(system.file("include", package = "cpp11"))')
+cpp11_include=$(Rscript --vanilla -e 'cat(system.file("include", package = "cpp11", mustWork = TRUE))')
+rnndescent_include=$(Rscript --vanilla -e 'cat(system.file("include", package = "rnndescent", mustWork = TRUE))')
 if [[ ! -d "$r_include" ]]; then
   printf '%s: R include directory not found: %s\n' \
     "${0##*/}" "$r_include" >&2
-  exit 1
-fi
-if [[ ! -d "$cpp11_include" ]]; then
-  printf '%s: cpp11 is not installed or its include directory is unavailable\n' \
-    "${0##*/}" >&2
   exit 1
 fi
 
 maintained_sources=(
   src/effective_components.cpp
   src/ltsa_assembly_common.cpp
-  src/ltsa_checks.cpp
   src/ltsa_local_weights.cpp
   src/ltsa_parallel_assembly.cpp
   src/ltsa_serial_assembly.cpp
@@ -76,7 +71,6 @@ format_sources=(
   "${maintained_sources[@]}"
   src/ltsa_internal.h
   src/ltsa_parallel_reduce.h
-  inst/include/pforr.h
   tools/tsan-ltsa.cpp
 )
 
@@ -85,9 +79,9 @@ compiler_flags=(
   -pthread
   -fPIC
   -Isrc
-  -Iinst/include
   -isystem "$r_include"
   -isystem "$cpp11_include"
+  -isystem "$rnndescent_include"
   -Wall
   -Wextra
   -Wpedantic
@@ -104,52 +98,6 @@ for compiler in "${compilers[@]}"; do
   done
 done
 
-scratch_dir=$(mktemp -d "${TMPDIR:-/tmp}/flotsam-native-quality.XXXXXX")
-cleanup() {
-  rm -rf -- "$scratch_dir"
-}
-trap cleanup EXIT HUP INT TERM
-
-consumer_source="$scratch_dir/pforr-consumer.cpp"
-cat >"$consumer_source" <<'EOF'
-#include <pforr.h>
-
-#include <atomic>
-#include <cstddef>
-
-struct Counter {
-  std::atomic<std::size_t> *count;
-
-  void operator()(std::size_t begin, std::size_t end) {
-    count->fetch_add(end - begin, std::memory_order_relaxed);
-  }
-};
-
-int main() {
-  std::atomic<std::size_t> count(0);
-  Counter worker{&count};
-  pforr::parallel_for(0, 17, worker, 3, 2);
-  return count.load(std::memory_order_relaxed) == 17 ? 0 : 1;
-}
-EOF
-
-consumer_flags=(
-  -std=c++11
-  -pthread
-  -Iinst/include
-  -Wall
-  -Wextra
-  -Wpedantic
-  -Wformat=2
-  -Werror
-)
-for compiler in "${compilers[@]}"; do
-  consumer_executable="$scratch_dir/pforr-${compiler}"
-  "$compiler" "${consumer_flags[@]}" \
-    "$consumer_source" -o "$consumer_executable"
-  "$consumer_executable"
-done
-
 clang-format --dry-run --Werror "${format_sources[@]}"
 
-printf 'native-quality: PASS (GCC, Clang, pforr consumer, clang-format)\n'
+printf 'native-quality: PASS (GCC, Clang, clang-format)\n'

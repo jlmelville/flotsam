@@ -466,8 +466,6 @@ ltsa <-
       return(embedding)
     }
 
-    assembly_diagnostics <- assembly$diagnostics %||% list()
-
     eigen_summary <- list(
       method = validated$eig_method,
       normalized = isTRUE(validated$normalize),
@@ -506,7 +504,7 @@ ltsa <-
         rank_deficient_count = assembly$rank_deficient_count,
         min_local_rank = assembly$min_local_rank
       ),
-      assembly_diagnostics
+      assembly$diagnostics
     )
     if (validated$include_B) {
       result$B <- B

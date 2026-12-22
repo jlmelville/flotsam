@@ -11,7 +11,7 @@
 #include <memory>
 #include <new>
 #include <stdexcept>
-#include <string>
+#include <utility>
 #include <vector>
 
 #include <R_ext/BLAS.h>
@@ -29,16 +29,6 @@ enum LocalWeightsComputationStatus : unsigned char {
   LOCAL_WEIGHTS_COMPUTATION_OK = 0,
   LOCAL_WEIGHTS_COMPUTATION_NONFINITE = 1
 };
-
-constexpr std::size_t CSC_INT_MAX = std::numeric_limits<int>::max();
-
-template <typename T>
-std::size_t checked_vector_size(std::size_t count, const char *name) {
-  if (count > std::vector<T>().max_size()) {
-    cpp11::stop("%s is too large", name);
-  }
-  return count;
-}
 
 struct SvdLocalWeightsWorkspace {
   SvdLocalWeightsWorkspace(std::size_t n_nbrs, std::size_t n_features,
@@ -83,11 +73,6 @@ struct GramLocalWeightsWorkspace {
   std::vector<double> weights;
   std::vector<int> basis_columns;
 };
-
-std::size_t checked_triplet_count(std::size_t n_obs, std::size_t n_nbrs,
-                                  const char *name);
-
-void checked_append_output(SparseComponents &out, CompactEntry entry);
 
 // R supplies one validated neighborhood per observation, transposed so each
 // neighborhood is contiguous. Native assembly only changes the index base.
@@ -137,39 +122,21 @@ int compute_local_weights_gram_workspace(
     GramLocalWeightsWorkspace &workspace, const std::vector<double> *row_major,
     int &rank, LocalWeightsComputationStatus &computation_status);
 
-std::size_t checked_size_add(std::size_t lhs, std::size_t rhs,
-                             const char *message);
-
-std::size_t checked_size_mul(std::size_t lhs, std::size_t rhs,
-                             const char *message);
-
-std::size_t triangular_pair_count(std::size_t n_nbrs);
-
-std::size_t triangular_pair_offset(std::size_t local_col,
-                                   std::size_t local_row);
+SparseComponents finalize_triangular_columns(const TriangularColumns &columns);
 
 class TripletAssemblyBuilder {
 public:
-  TripletAssemblyBuilder(const cpp11::integers &transposed_neighbor_indices,
-                         std::size_t n_neighbors, std::size_t n_obs);
+  TripletAssemblyBuilder(std::size_t n_obs,
+                         const cpp11::integers &transposed_neighbor_indices,
+                         std::size_t n_neighbors);
 
-  void append_prechecked_neighborhood(const std::vector<int> &neighbor_indices,
-                                      const std::vector<double> &weights);
+  void append_neighborhood(const std::vector<int> &neighbor_indices,
+                           const std::vector<double> &weights);
 
-  SparseComponents finalize_sparse_components();
+  TriangularColumns reduce_columns();
 
 private:
-  std::size_t n_obs_;
-  std::size_t n_neighbors_;
-  std::size_t n_appended_ = 0;
-  bool finalized_ = false;
-  std::vector<std::vector<CompactEntry>> canonical_columns_;
-  std::vector<std::vector<CompactEntry>> full_columns_;
-
-  void append_triangular_prechecked(const std::vector<int> &neighbor_indices,
-                                    const std::vector<double> &weights);
-
-  void expand_canonical_to_full();
+  TriangularColumns columns_;
 };
 
 #endif

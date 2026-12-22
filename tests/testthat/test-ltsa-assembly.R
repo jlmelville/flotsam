@@ -48,16 +48,6 @@ expect_parallel_assembly_matches <- function(
     parallel$diagnostics$requested_assembly_threads,
     as.integer(n_assembly_threads)
   )
-  removed_fields <- c(
-    "memory",
-    "raw_entries_estimate",
-    "raw_bytes_estimate",
-    "row_major_used",
-    "row_major_fallback_reason",
-    "parallel_fallback_reason"
-  )
-  expect_false(any(removed_fields %in% names(serial$diagnostics)))
-  expect_false(any(removed_fields %in% names(parallel$diagnostics)))
   expect_true(Matrix::isSymmetric(parallel$B))
   expect_equal(sum(parallel$B@x == 0), 0)
 
@@ -70,21 +60,6 @@ test_that("compiled effective components match the pure-R oracle", {
     function(i) as.integer((i - 1L + 0:2) %% 8L + 1L),
     integer(3L)
   ))
-  # Queries are intentionally absent from some rows. Components follow only
-  # assembled neighborhood co-membership, including isolated observations.
-  # fmt: skip
-  isolated <- matrix(
-    c(
-      1L, 2L,
-      1L, 2L,
-      1L, 2L,
-      4L, 5L,
-      4L, 5L,
-      4L, 5L
-    ),
-    nrow = 6L,
-    byrow = TRUE
-  )
   # fmt: skip
   disconnected <- matrix(
     c(
@@ -99,24 +74,18 @@ test_that("compiled effective components match the pure-R oracle", {
     byrow = TRUE
   )
 
-  for (indices in list(connected, isolated, disconnected)) {
-    reference <- compute_effective_components(indices, nrow(indices))
-    compiled <- flotsam:::compute_effective_components_cpp(
-      t(indices),
-      nrow(indices),
-      ncol(indices)
+  for (indices in list(connected, disconnected)) {
+    n <- nrow(indices)
+    reference <- compute_effective_components(indices, n)
+    result <- ltsa(
+      matrix(seq_len(n)),
+      nn_method = indices,
+      ndim = 1L,
+      eig_method = "eig",
+      output = "result"
     )
-    expect_identical(compiled, reference)
+    expect_identical(result$assembly[names(reference)], reference)
   }
-
-  expect_identical(
-    flotsam:::compute_effective_components_cpp(t(isolated), 6L, 2L),
-    list(
-      component_count = 4L,
-      component_sizes = c(2L, 1L, 2L, 1L),
-      component_membership = c(1L, 1L, 2L, 3L, 3L, 4L)
-    )
-  )
 })
 
 raw_exact_neighbor_indices <- function(X, n_neighbors, include_self) {
@@ -310,11 +279,7 @@ test_that("public output modes control B and detailed result contents", {
     eig_k = 4L,
     output = "result"
   )
-  expect_true(is.list(result_without_B))
-  expect_false("B" %in% names(result_without_B))
-  expect_false(
-    "duplicate_fallback_count" %in% names(result_without_B$assembly)
-  )
+  expect_named(result_without_B, c("embedding", "eigen", "assembly"))
 
   result_with_B <- ltsa(
     X,
@@ -344,16 +309,12 @@ test_that("parallel assembly matches serial on high-p Gram route", {
       n_neighbors = 6L,
       include_self = include_self
     )
-    parallel <- expect_parallel_assembly_matches(
+    expect_parallel_assembly_matches(
       X,
       nn_idx,
       ndim = 2L,
       include_self = include_self,
       n_assembly_threads = 4L
-    )
-    expect_identical(
-      parallel$diagnostics$assembly_route,
-      "parallel_triangular_two_pass"
     )
   }
 })
@@ -406,17 +367,6 @@ test_that("public assembly thread control selects the requested route", {
   expect_identical(parallel$assembly$requested_assembly_threads, 3L)
   expect_gte(parallel$assembly$effective_assembly_threads, 1L)
   expect_lte(parallel$assembly$effective_assembly_threads, 3L)
-
-  removed_fields <- c(
-    "memory",
-    "raw_entries_estimate",
-    "raw_bytes_estimate",
-    "row_major_used",
-    "row_major_fallback_reason",
-    "parallel_fallback_reason"
-  )
-  expect_false(any(removed_fields %in% names(serial$assembly)))
-  expect_false(any(removed_fields %in% names(parallel$assembly)))
 })
 
 test_that("parallel assembly matches serial on low-p SVD route", {
@@ -546,7 +496,6 @@ test_that("parallel assembly handles more requested threads than observations", 
     include_self = TRUE,
     n_assembly_threads = 8L
   )
-  expect_identical(parallel$diagnostics$requested_assembly_threads, 8L)
   expect_identical(parallel$diagnostics$effective_assembly_threads, 5L)
 })
 
@@ -636,36 +585,34 @@ test_that("serial assembly matches R triplet reference", {
   }
 })
 
-test_that("serial finalizer matches one-worker two-pass LTSA output", {
-  for (seed in seq_len(50L)) {
-    set.seed(seed)
-    n <- 25L
-    n_neighbors <- 6L
-    X <- matrix(stats::rnorm(n * 8L), nrow = n)
-    nn_idx <- t(vapply(
-      seq_len(n),
-      function(i) sample.int(n, n_neighbors),
-      integer(n_neighbors)
-    ))
-    transposed_nn_idx <- t(nn_idx)
+test_that("repeated neighborhoods retain empty interior and final columns", {
+  # Dropping self leaves observations 4 and 8 out of every neighborhood.
+  X <- matrix(1:8)
+  graph <- cbind(
+    1:8,
+    rbind(matrix(5:7, 4L, 3L, byrow = TRUE), matrix(1:3, 4L, 3L, byrow = TRUE))
+  )
+  reference <- reference_triplet_assembly(X, graph, 1L, include_self = FALSE)
 
-    serial <- flotsam:::assemble_local_weights(
+  for (workers in c(1L, 3L)) {
+    result <- ltsa(
       X,
-      transposed_nn_idx,
-      n_neighbors,
-      2L
+      nn_method = graph,
+      include_self = FALSE,
+      ndim = 1L,
+      n_assembly_threads = workers,
+      eig_method = "eig",
+      output = "result",
+      include_B = TRUE
     )
-    two_pass <- flotsam:::assemble_local_weights_parallel(
-      X,
-      transposed_nn_idx,
-      n_neighbors,
-      2L,
-      1L
+    expect_sparse_equivalent(result$B, reference$B)
+    expect_identical(result$B@p, c(0L, 3L, 6L, 9L, 9L, 12L, 15L, 18L, 18L))
+    expect_identical(result$assembly$component_count, 4L)
+    expect_identical(result$assembly$component_sizes, c(3L, 1L, 3L, 1L))
+    expect_identical(
+      result$assembly$component_membership,
+      c(1L, 1L, 1L, 2L, 3L, 3L, 3L, 4L)
     )
-
-    expect_identical(serial$i, two_pass$i)
-    expect_identical(serial$p, two_pass$p)
-    expect_identical(serial$x, two_pass$x)
   }
 })
 
@@ -922,6 +869,8 @@ test_that("parallel reduction produces sorted unique symmetric CSC columns", {
       output = "B",
       n_assembly_threads = 4L
     )
+    reference <- reference_triplet_assembly(X, graph, 2L, include_self = TRUE)
+    expect_sparse_equivalent(serial, reference$B, tolerance = 1e-11)
     expect_identical(parallel, serial)
     expect_identical(parallel, Matrix::t(parallel))
     expect_true(methods::validObject(parallel))

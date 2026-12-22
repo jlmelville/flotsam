@@ -5,8 +5,8 @@ assemble_local_weights(const cpp11::doubles_matrix<> &x,
                        const cpp11::integers &transposed_neighbor_indices,
                        std::size_t n_neighbors, int ndim) {
   const auto n_obs = static_cast<std::size_t>(x.nrow());
-  TripletAssemblyBuilder builder(transposed_neighbor_indices, n_neighbors,
-                                 n_obs);
+  TripletAssemblyBuilder builder(n_obs, transposed_neighbor_indices,
+                                 n_neighbors);
 
   int rank_deficient_count = 0;
   int min_local_rank = ndim;
@@ -79,10 +79,11 @@ assemble_local_weights(const cpp11::doubles_matrix<> &x,
       rank_deficient_count++;
       min_local_rank = std::min(min_local_rank, rank);
     }
-    builder.append_prechecked_neighborhood(*neighbor_indices, *weights);
+    builder.append_neighborhood(*neighbor_indices, *weights);
   }
 
-  SparseComponents components = builder.finalize_sparse_components();
+  SparseComponents components =
+      finalize_triangular_columns(builder.reduce_columns());
 
   // Convert through const references before named_arg's by-value assignment so
   // the R payloads do not overlap temporary copies of the C++ vectors.
