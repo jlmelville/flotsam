@@ -143,7 +143,7 @@ has_lower_energy_direction <- function(B, X, null_vector, ritz, width, slack) {
   }
   r <- outside[, j] / sqrt(mass[j])
   energy <- sum(r * as.numeric(B %*% r))
-  energy + slack < tail(ritz$values, 1L)
+  energy + slack < utils::tail(ritz$values, 1L)
 }
 
 diagnose_ritz <- function(

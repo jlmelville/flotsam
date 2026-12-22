@@ -26,11 +26,12 @@ Imports:
     rnndescent (>= 0.3.0),
     irlba,
     RSpectra,
-    methods
+    methods,
+    utils
 Suggests: 
-    covr,
-    pkgdown,
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
+Config/Needs/coverage: covr, xml2
+Config/Needs/lint: lintr@3.4.0
 Config/Needs/website: pkgdown
 Config/roxygen2/version: 8.1.1

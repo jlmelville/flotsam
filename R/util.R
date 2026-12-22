@@ -228,8 +228,7 @@ check_choice <- function(x, choices, name) {
   x
 }
 
-# Add the named overrides to the base list.
-# Use to override default values in base with user-supplied values.
+# Replace each field as a whole, including list-valued fields. NULL removes it.
 merge_named_lists <- function(base, overrides) {
   for (name in names(overrides)) {
     base[[name]] <- overrides[[name]]

@@ -7,4 +7,11 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      r-hub-actions:
+        patterns:
+          - "r-hub/actions/*"
+      r-lib-actions:
+        patterns:
+          - "r-lib/actions/*"
     open-pull-requests-limit: 5

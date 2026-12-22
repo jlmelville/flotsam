@@ -23,6 +23,8 @@ bool entries_match(const std::vector<CompactEntry> &actual,
   return true;
 }
 
+// Starting with filled buffers isolates parallel column reduction. This harness
+// does not exercise the parallel fill worker or local PCA.
 bool reduction_matches(std::size_t n_threads) {
   const std::vector<std::size_t> column_starts{0, 4, 7, 12, 14};
   const std::vector<int> raw_rows{0, 0, 1, 1, 0, 2, 0, 3, 1, 3, 1, 2, 2, 0};

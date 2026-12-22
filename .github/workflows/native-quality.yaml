@@ -6,9 +6,8 @@ on:
       - .github/workflows/native-quality.yaml
       - DESCRIPTION
       - src/**
-      - tools/native-quality.sh
+      - tools/*.sh
       - tools/requirements-clang-format.txt
-      - tools/tsan-ltsa.sh
       - tools/tsan-ltsa.cpp
   pull_request:
     branches: [main, master]
@@ -17,9 +16,8 @@ on:
       - .github/workflows/native-quality.yaml
       - DESCRIPTION
       - src/**
-      - tools/native-quality.sh
+      - tools/*.sh
       - tools/requirements-clang-format.txt
-      - tools/tsan-ltsa.sh
       - tools/tsan-ltsa.cpp
   workflow_dispatch:
 
@@ -70,8 +68,8 @@ jobs:
 
       - name: Check shell scripts
         run: |
-          bash -n tools/native-quality.sh tools/tsan-ltsa.sh
-          shellcheck tools/native-quality.sh tools/tsan-ltsa.sh
+          for script in tools/*.sh; do bash -n "$script"; done
+          shellcheck tools/*.sh
 
       - name: Run native quality checks
         run: tools/native-quality.sh

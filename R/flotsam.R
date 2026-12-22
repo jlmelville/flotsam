@@ -545,7 +545,7 @@ signal_effective_component_status <- function(assembly) {
     return(invisible(NULL))
   }
 
-  displayed_sizes <- head(assembly$component_sizes, 8L)
+  displayed_sizes <- utils::head(assembly$component_sizes, 8L)
   size_summary <- paste(displayed_sizes, collapse = ", ")
   if (length(assembly$component_sizes) > length(displayed_sizes)) {
     size_summary <- paste0(size_summary, ", ...")
