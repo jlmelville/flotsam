@@ -81,8 +81,8 @@ data.frame(
   )
 )
 #>       scope  status boundary_gap max_scaled_residual
-#> 1 displayed warning   1.2355e-06          2.6147e-15
-#> 2  retained warning   2.9753e-05          2.8178e-15
+#> 1 displayed warning   1.2355e-06          2.6092e-15
+#> 2  retained warning   2.9753e-05          2.8173e-15
 
 diagnostic_fit$eigen$messages
 #> [1] "Weak Ritz boundary gap after the selected block: 1.235e-06 < 1e-04."

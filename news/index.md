@@ -2,6 +2,10 @@
 
 ## flotsam (development version)
 
+- flotsam now builds against rnndescent’s parallel loop implementation
+  and requires rnndescent 0.3.0 or later. Packages that include
+  `<pforr.h>` should list rnndescent in `LinkingTo`. flotsam no longer
+  installs a copy.
 - [`ltsa()`](https://jlmelville.github.io/flotsam/reference/ltsa.md) now
   accepts `eig_method = "shift_invert"` to target eigenvalues near zero
   with RSpectra. This can recover directions missed by ordinary
