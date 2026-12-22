@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flotsam</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9004</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -40,63 +40,53 @@
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="development version" id="flotsam-development-version">flotsam (development version)<a class="anchor" aria-label="anchor" href="#flotsam-development-version"></a></h2>
-<ul><li>flotsam now builds against rnndescent’s parallel loop implementation and requires rnndescent 0.3.0 or later. Packages that include <code>&lt;pforr.h&gt;</code> should list rnndescent in <code>LinkingTo</code>. flotsam no longer installs a copy.</li>
-<li>
-<code><a href="../reference/ltsa.html">ltsa()</a></code> now accepts <code>eig_method = "shift_invert"</code> to target eigenvalues near zero with RSpectra. This can recover directions missed by ordinary iteration, but the sparse factorization can take more time and memory. The default solver choice is unchanged. Shift-invert runs only when explicitly requested.</li>
-<li>
-<code><a href="../reference/ltsa.html">ltsa()</a></code> now uses <code>tol = 1e-8</code> when it calls RSpectra, including when <code>eig_method = "auto"</code>. The previous tolerance could miss a low-energy direction even when all requested vectors had converged. This could bend a Swiss roll that dense eigenanalysis unfolded correctly. The tighter tolerance can take longer or reach the iteration limit. To reproduce earlier settings use <code>eig_method = "rspectra", tol = 1e-6</code>.</li>
+<h2 class="pkg-version" data-toc-text="0.1.0" id="flotsam-010">flotsam 0.1.0<a class="anchor" aria-label="anchor" href="#flotsam-010"></a></h2>
+<p>This is the first GitHub release of flotsam.</p>
+<ul><li>
+<code><a href="../reference/ltsa.html">ltsa()</a></code> now uses <code>tol = 1e-8</code> with RSpectra to reduce the risk of missing a low-energy direction. Some fits take longer or reach the iteration limit. To use the previous tolerance, set <code>eig_method = "rspectra", tol = 1e-6</code>.</li>
+<li>Use <code>eig_method = "shift_invert"</code> to target eigenvalues near zero. This can recover directions missed by ordinary iteration, but the sparse factorization can use substantially more memory. It runs only on request.</li>
+<li>Printing a fit from <code>output = "result"</code> now shows its dimensions, assembly diagnostics and solver messages. The result is an <code>ltsa_result</code> list with the same fields. The default output is still an embedding matrix.</li>
+<li>flotsam now requires rnndescent 0.3.0 or later. Packages that use <code>&lt;pforr.h&gt;</code> should list rnndescent in <code>LinkingTo</code>. flotsam no longer installs a copy of the header.</li>
 </ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.0.0.9004" id="flotsam-0009004">flotsam 0.0.0.9004<a class="anchor" aria-label="anchor" href="#flotsam-0009004"></a></h2>
-<ul><li>Normalization now detects zero diagonal weights caused by unit leverage, even when subtraction rounds a zero to a small positive number. The error identifies the first affected observation.</li>
-<li>Use <code>include_nn = TRUE</code> with <code>output = "result"</code> to keep the neighbor indices. Pass <code>fit$nn_idx</code> to <code>nn_method</code> to reuse the same graph.</li>
-<li>Both computed neighbor methods now center the search data in double precision and rescale extreme ranges to reduce precision loss. This can change which tied neighbors are selected. Supplied graphs are unchanged.</li>
-<li>Neighbor search no longer forces garbage collection. Processing sorted neighbor rows and validating precomputed graphs take less work.</li>
-<li>Parallel assembly releases temporary storage earlier and writes directly to the final sparse matrix. Both assembly routes skip unused local weights. Ordinary LTSA also avoids rebuilding an already symmetric matrix.</li>
-<li>Iterative fits now check for missing dimensions even when all selected residuals are small. If the check finds a lower-energy direction outside the embedding, <code><a href="../reference/ltsa.html">ltsa()</a></code> stops with an error by default. With <code>output = "result"</code>, it returns <code>"invalid"</code> in <code>eigen$status</code>.</li>
-<li>Detailed results now report <code>scaled_boundary_gap</code> and <code>scaled_spare_residual</code> under <code>eigen$diagnostics</code> even without an expanded spectral block. An inaccurate spare direction makes the corresponding gap unavailable (<code>NA</code>) and triggers a warning for that boundary.</li>
+<ul><li>Use <code>include_nn = TRUE</code> with <code>output = "result"</code> to save the neighbor indices. Pass <code>fit$nn_idx</code> to <code>nn_method</code> to reuse the same graph.</li>
+<li>Both neighbor searches now center the data and rescale extreme ranges to reduce precision loss. This can change which tied neighbors are selected. Supplied graphs are unchanged.</li>
+<li>Normalization detects zero diagonal weights more reliably and reports the first affected observation.</li>
+<li>Iterative fits now check for missed directions even when residuals are small. If a lower-energy direction is found, <code><a href="../reference/ltsa.html">ltsa()</a></code> stops by default. With <code>output = "result"</code>, it sets <code>eigen$status</code> to <code>"invalid"</code>.</li>
+<li>
+<code>eigen$diagnostics</code> now includes <code>scaled_boundary_gap</code> and <code>scaled_spare_residual</code> for the displayed embedding. An inaccurate spare direction makes the gap unavailable (<code>NA</code>) and triggers a warning.</li>
+<li>Neighbor processing and sparse matrix assembly now use fewer temporary allocations.</li>
 </ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.0.0.9003" id="flotsam-0009003">flotsam 0.0.0.9003<a class="anchor" aria-label="anchor" href="#flotsam-0009003"></a></h2>
 <ul><li>
-<code><a href="../reference/ltsa.html">ltsa()</a></code> now accepts sparse adjacency matrices as input to <code>nn_method</code>. Thanks to <a href="https://github.com/doliv071" class="external-link">David Oliver</a> for the suggestion and conversion helper (<a href="https://github.com/jlmelville/flotsam/issues/26" class="external-link uri">https://github.com/jlmelville/flotsam/issues/26</a>).</li>
+<code>nn_method</code> now accepts sparse adjacency matrices. Thanks to <a href="https://github.com/doliv071" class="external-link">David Oliver</a> for the suggestion and conversion helper (<a href="https://github.com/jlmelville/flotsam/issues/26" class="external-link">#26</a>).</li>
 </ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.0.0.9002" id="flotsam-0009002">flotsam 0.0.0.9002<a class="anchor" aria-label="anchor" href="#flotsam-0009002"></a></h2>
 <ul><li>
-<code><a href="../reference/ltsa.html">ltsa()</a></code> can now retain extra nonconstant modes from one fixed LTSA operator with <code>spectral_dim</code> and <code>output = "result"</code>. The usual <code>embedding</code> remains <code>ndim</code>-dimensional, while <code>spectral_embedding</code> and <code>eigen$spectral</code> expose the larger block and its separate boundary diagnostics. Defaults and ordinary return shapes are unchanged.</li>
-<li>Connected-component diagnostics now use a compiled union-find scan, avoiding substantial transient R allocation when assembling larger neighborhood graphs.</li>
-<li>Serial sparse-matrix finalization now avoids a redundant aggregation pass while preserving the exact LTSA matrix construction.</li>
-<li>Fixed numerical errors in local LTSA projection for constant and nearly constant neighborhoods and for inputs at very small or large scales.</li>
-<li>LTSA assembly now checks for user interrupts during serial processing and parallel preparation and finalization. Serial assembly also reuses its SVD workspace across neighborhoods.</li>
+<code>output = "result"</code> returns the embedding and diagnostics. Use <code>output = "B"</code> in place of <code>ret_B = TRUE</code> to skip eigenanalysis and return the alignment matrix, normalized when <code>normalize = TRUE</code>.</li>
+<li>Set <code>spectral_dim</code> above <code>ndim</code> with <code>output = "result"</code> to inspect extra modes in <code>spectral_embedding</code> and their diagnostics in <code>eigen$spectral</code>. The displayed embedding still has <code>ndim</code> columns.</li>
+<li>The default <code>eig_method = "auto"</code> chooses between dense eigenanalysis and RSpectra. To tune a solver, name it explicitly, even for small inputs. <code>eigen$method</code> records the request and <code>eigen$backend$name</code> the solver used.</li>
 <li>
-<code>output = "B"</code> now honors <code>normalize</code>: it returns the raw LTSA alignment matrix by default and the normalized operator supplied to eigenanalysis when <code>normalize = TRUE</code>, while still skipping eigenanalysis.</li>
-<li>When computed neighbors are requested and <code>n_neighbors</code> is omitted, the default is now the smaller of 15 and the largest neighborhood permitted by the dataset and <code>include_self</code>. Explicit values and precomputed-neighbor inference retain their existing validation and behavior.</li>
-<li>Assembly resources are now controlled only by <code>n_assembly_threads</code>: <code>1</code> requests serial assembly and larger values request parallel assembly. The <code>copy_max_mib</code> argument was removed; row-major copying is now an internal optimization.</li>
-<li>
-<code>eig_method</code> now defaults to <code>"auto"</code>, which retains the existing dense threshold policy and otherwise uses RSpectra. Explicit <code>"rspectra"</code>, <code>"irlba"</code>, and <code>"svdr"</code> requests now always use the named backend, including for small inputs. Dense thresholds are accepted only with <code>"auto"</code>, backend controls only with their explicit backend, and <code>shift_eps</code> only with an explicit iterative method. Existing calls that tune a backend must now name it explicitly. In detailed results, <code>eigen$method</code> records <code>"auto"</code> or the explicit canonical method, while <code>eigen$backend$name</code> records the backend that actually ran.</li>
-<li>New argument: <code>eig_k</code>, controls the number of eigenvectors to return before the Rayleigh-Ritz processing step and final <code>ndim</code> return. A larger candidate span can rescue some clustered or incompletely converged fixed-operator solves, but can also be expensive and remain unsuccessful; increase it explicitly and report the retry rather than treating a wider span as a universal default.</li>
-<li>New argument: <code>output</code>. <code>output = "result"</code> returns compact eigenanalysis and assembly diagnostics. <code>output = "B"</code> replaces the older <code>ret_B = TRUE</code> argument.</li>
-<li>Removed the automatic adaptive rescue/refinement introduced in 0.0.0.9001. Eigenanalysis now makes one fixed-width candidate request controlled by <code>eig_k</code>, followed by Rayleigh-Ritz processing and diagnostics; request a larger <code>eig_k</code> explicitly when a wider candidate span is needed.</li>
+<code>eig_k</code> sets the number of candidate eigenvectors. Increase it to try a wider span. The solver no longer retries automatically.</li>
+<li>For computed neighbors, the default neighborhood size is now 15 or the largest size the data permit, whichever is smaller.</li>
+<li>Use <code>n_assembly_threads</code> to select serial or parallel assembly. The <code>copy_max_mib</code> argument has been removed.</li>
+<li>Fixed local projection errors for nearly constant neighborhoods and very small or large input scales.</li>
+<li>Reduced memory use during component counting and assembly. More stages of assembly now respond to user interrupts.</li>
 </ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.0.0.9001" id="flotsam-0009001">flotsam 0.0.0.9001<a class="anchor" aria-label="anchor" href="#flotsam-0009001"></a></h2>
-<ul><li>New parameter: <code>n_assembly_threads</code> to control number of threads to construct the <code>B</code> matrix.</li>
-<li>You can now pass a precomputed nearest-neighbor index (or the full dense neighbor graph list created by <code>rnndescent</code>) directly to <code>nn_method</code>, for example <code>ltsa(X, nn_method = nn$idx)</code>. Leave <code>n_neighbors</code> unset when using this because the correct number of neighbors is inferred from the graph.</li>
-<li>LTSA matrix construction is improved for high-dimensional inputs (<code>ncol(X)</code> larger than <code>n_neighbors</code>) by using a row-major centered Gram and a triangular matrix taking advantage of B matrix symmetry.</li>
-<li>New parameter: <code>copy_max_mib</code> to control the size cap for the optional row-major dense copy. The default is 256 MiB.</li>
-<li>Replaced the old sparse slot-search LTSA assembly path with the serial append/finalize C++ builder. Now modestly faster and slightly less peak memory usage.</li>
-<li>More robust eigenanalysis convergence.</li>
-<li>Iterative eigenanalysis now extracts more eigenvectors than requested and uses null-aware Rayleigh-Ritz polishing on the candidate subspace to attempt a better final result. <code>verbose = TRUE</code> reports residual, rank, and boundary-gap diagnostics. The <code>eig_method = "irlba"</code> and <code>"svdr"</code> paths now share this postprocessing, but rely on post-hoc diagnostics because they do not report RSpectra-style convergence counts.</li>
-<li>LTSA now warns when final eigenanalysis diagnostics indicate an ambiguous low-energy eigenspace, such as extra near-zero nonconstant modes or a weak boundary gap after the requested embedding dimensions. This can indicate a disconnected or weakly connected neighborhood graph, too-small <code>n_neighbors</code>, or <code>ndim</code> cutting through a low-energy eigenspace.</li>
-<li>If the <code>ndim</code> eigenvalues appear to contain only part of a near-zero low-energy cluster, a further refinement step is added with tighter settings and more candidates in case eigenvectors have been missed.</li>
-<li>Better argument validation and eigenanalysis error reporting.</li>
-<li>Updated GitHub Actions.</li>
+<ul><li>
+<code>nn_method</code> now accepts neighbor indices or an rnndescent result. Omit <code>n_neighbors</code> to infer the neighborhood size from the supplied graph.</li>
+<li>Added <code>n_assembly_threads</code> for parallel assembly and <code>copy_max_mib</code> to limit the optional row-major copy. Improved assembly for high-dimensional inputs.</li>
+<li>Improved iterative eigenanalysis and added warnings for poorly separated eigenvectors. Fits could retry automatically when the embedding appeared to omit near-zero modes.</li>
+<li>Improved argument validation and solver error messages.</li>
 </ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.0.0.9000" id="flotsam-0009000">flotsam 0.0.0.9000<a class="anchor" aria-label="anchor" href="#flotsam-0009000"></a></h2>
-<ul><li>Added a <code>NEWS.md</code> file to track changes to the package.</li>
+<ul><li>Added <code>NEWS.md</code> to track changes to the package.</li>
 </ul></div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>

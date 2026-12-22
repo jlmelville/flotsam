@@ -211,15 +211,18 @@ ltsa(
 With `output = "embedding"`, an `n` by `ndim` embedding matrix. With
 `output = "B"`, the raw LTSA alignment matrix when `normalize = FALSE`,
 or the normalized operator supplied to eigenanalysis when
-`normalize = TRUE`. With `output = "result"`, a list containing
-`embedding`, compact `eigen` solve information, and `assembly` neighbor,
-rank-deficiency, component, route, and thread information. When
-`spectral_dim > ndim`, `spectral_embedding` contains the retained `n` by
-`spectral_dim` block, `eigen` continues to describe the displayed
-prefix, and `eigen$spectral` describes the retained block. Each has its
-own boundary diagnostics. `assembly$neighbor_elapsed` times the search
-backend in seconds, excluding input preparation and row processing. It
-is `NA` for supplied graphs. `nn_idx` is a 1-based integer matrix when
+`normalize = TRUE`. With `output = "result"`, a list of class
+`ltsa_result` containing `embedding`, compact `eigen` solve information,
+and `assembly` details about neighbors, local rank, components, assembly
+route and threads. When `spectral_dim > ndim`, `spectral_embedding`
+contains the retained `n` by `spectral_dim` block, `eigen` continues to
+describe the displayed prefix, and `eigen$spectral` describes the
+retained block. Each has its own boundary diagnostics. Printing the
+result shows the fit dimensions, assembly counts, solver, and the status
+and messages for each block. Use `result$embedding` to inspect the
+coordinates. `assembly$neighbor_elapsed` times the search backend in
+seconds, excluding input preparation and row processing. It is `NA` for
+supplied graphs. `nn_idx` is a 1-based integer matrix when
 `include_nn = TRUE`. The raw, unnormalized `B` is also included when
 `include_B = TRUE`.
 
@@ -394,14 +397,15 @@ iris_result <- ltsa(
   include_nn = TRUE,
   output = "result"
 )
-iris_result$eigen$status
-#> [1] "ok"
-iris_result$eigen$messages
-#> character(0)
-iris_result$eigen$method
-#> [1] "auto"
-iris_result$eigen$backend$name
-#> [1] "dense_eigen"
+iris_result
+#> LTSA embedding
+#>   Observations: 100
+#>   Dimensions: 2
+#>   Neighbors: 12
+#>   Connected components: 1
+#>   Rank-deficient neighborhoods: 0
+#>   Eigensolver: dense_eigen (auto)
+#>   Status: ok
 iris_result$eigen$diagnostics
 #> $near_zero_block_truncated
 #> [1] FALSE
@@ -410,7 +414,7 @@ iris_result$eigen$diagnostics
 #> [1] 0.003211005
 #> 
 #> $scaled_spare_residual
-#> [1] 5.567877e-16
+#> [1] 5.474581e-16
 #> 
 
 # Compare shift-invert on the same neighborhoods.

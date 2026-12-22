@@ -15,11 +15,12 @@ for worked examples of interpreting extra modes.
 
 ## Start with the Result Object
 
-Request `output = "result"`, then inspect status and messages before
-tuning anything. If the solver returns too few candidates, the call
-stops. If you get a result with `status = "invalid"`, use its
-coordinates for diagnosis only. This Swiss-roll example uses exact
-neighbors and saves the graph for later comparisons.
+Request `output = "result"` and print the fit to see the component
+count, local rank problems and solver messages. If the solver returns
+too few candidates, the call stops. If it returns a result with
+`status = "invalid"`, use the coordinates for diagnosis only. This
+Swiss-roll example uses exact neighbors and saves the graph for later
+comparisons.
 
 ``` r
 
@@ -46,6 +47,18 @@ diagnostic_fit <- ltsa(
   n_threads = 1,
   n_assembly_threads = 1
 )
+diagnostic_fit
+#> LTSA embedding
+#>   Observations: 1000
+#>   Dimensions: 2
+#>   Neighbors: 15
+#>   Connected components: 1
+#>   Rank-deficient neighborhoods: 0
+#>   Eigensolver: rspectra
+#>   Status: warning
+#> Weak Ritz boundary gap after the selected block: 1.235e-06 < 1e-04.
+#>   Retained block (4 modes): warning
+#> Weak Ritz boundary gap after the retained block: 2.975e-05 < 1e-04.
 ```
 
 The displayed `ndim` prefix and the retained `spectral_dim` block have
@@ -59,10 +72,6 @@ directions can still be accurate.
 
 data.frame(
   scope = c("displayed", "retained"),
-  status = c(
-    diagnostic_fit$eigen$status,
-    diagnostic_fit$eigen$spectral$status
-  ),
   boundary_gap = formatC(
     c(
       diagnostic_fit$eigen$diagnostics$scaled_boundary_gap,
@@ -80,31 +89,9 @@ data.frame(
     format = "e"
   )
 )
-#>       scope  status boundary_gap max_scaled_residual
-#> 1 displayed warning   1.2355e-06          2.6092e-15
-#> 2  retained warning   2.9753e-05          2.8173e-15
-
-diagnostic_fit$eigen$messages
-#> [1] "Weak Ritz boundary gap after the selected block: 1.235e-06 < 1e-04."
-diagnostic_fit$eigen$spectral$messages
-#> [1] "Weak Ritz boundary gap after the retained block: 2.975e-05 < 1e-04."
-```
-
-Now rule out structural problems in the operator.
-
-``` r
-
-data.frame(
-  components = diagnostic_fit$assembly$component_count,
-  rank_deficient_neighborhoods = diagnostic_fit$assembly$rank_deficient_count,
-  minimum_local_rank = diagnostic_fit$assembly$min_local_rank,
-  requested_method = diagnostic_fit$eigen$method,
-  backend = diagnostic_fit$eigen$backend$name
-)
-#>   components rank_deficient_neighborhoods minimum_local_rank requested_method
-#> 1          1                            0                  2         rspectra
-#>    backend
-#> 1 rspectra
+#>       scope boundary_gap max_scaled_residual
+#> 1 displayed   1.2355e-06          2.6147e-15
+#> 2  retained   2.9753e-05          2.8178e-15
 ```
 
 Here the selected scaled residuals are below the default diagnostic
@@ -152,9 +139,9 @@ identifiable; reason about the subspace instead.
 
 This S-curve-with-a-hole example exercises a different failure. It
 generates 10,000 points with `snedata`; removing the hole leaves 9,489
-observations in this run. We build one self-first 15-neighbor graph with
-one thread and reuse it for all three solves. Each solve resets the
-eigensolver seed.
+observations in this run. The first fit saves its 15-neighbor graph.
+Reusing it lets us change the solver settings without changing any
+neighborhoods.
 
 In this run:
 
@@ -189,10 +176,9 @@ Scatterplot of the eighteen-candidate embedding: points fill a roughly
 rectangular sheet with a central vertical hole, colored smoothly across
 the sheet.
 
-Here’s the central comparison. Install `snedata` with
-`pak::pak("jlmelville/snedata")` and use the same graph for all three
-fits. Each neighborhood includes the observation itself and fourteen
-other points.
+To try it yourself, install `snedata` with
+`pak::pak("jlmelville/snedata")`. Each neighborhood includes the
+observation itself and fourteen other points.
 
 ``` r
 
@@ -200,35 +186,25 @@ set.seed(42)
 s_curve <- snedata::s_curve_hole(n_samples = 10000)
 X <- as.matrix(s_curve[, c("x", "y", "z")])
 
-set.seed(42)
-nn <- rnndescent::nnd_knn(X, k = 16, n_threads = 1)
-graph <- t(vapply(
-  seq_len(nrow(X)),
-  function(i) {
-    neighbors <- nn$idx[i, order(nn$dist[i, ], nn$idx[i, ])]
-    c(i, head(neighbors[neighbors != i], 14))
-  },
-  integer(15)
-))
-
-fit_s_curve <- function(eig_k, tol) {
+fit_s_curve <- function(eig_k, tol, nn_method = "nnd") {
   set.seed(42)
   flotsam::ltsa(
     X,
     n_neighbors = 15,
-    nn_method = graph,
+    nn_method = nn_method,
     eig_method = "rspectra",
     eig_k = eig_k,
     tol = tol,
-    output = "result"
+    output = "result",
+    include_nn = TRUE
   )
 }
 narrow <- fit_s_curve(eig_k = 6, tol = 1e-6)
 strict_narrow <- tryCatch(
-  fit_s_curve(eig_k = 6, tol = 1e-8),
+  fit_s_curve(eig_k = 6, tol = 1e-8, nn_method = narrow$nn_idx),
   error = function(e) e
 )
-wide <- fit_s_curve(eig_k = 18, tol = 1e-8)
+wide <- fit_s_curve(eig_k = 18, tol = 1e-8, nn_method = narrow$nn_idx)
 
 strict_narrow
 narrow$eigen$status

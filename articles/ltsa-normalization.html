@@ -21,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flotsam</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9004</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -485,49 +485,27 @@ later:</p>
 <code class="sourceCode R"><span><span class="va">images</span> <span class="op">&lt;-</span> <span class="fu">snedata</span><span class="fu">::</span><span class="fu">download_mnist</span><span class="op">(</span>as <span class="op">=</span> <span class="st">"list"</span><span class="op">)</span></span>
 <span><span class="va">labels</span> <span class="op">&lt;-</span> <span class="va">images</span><span class="op">$</span><span class="va">meta</span><span class="op">$</span><span class="va">label</span></span></code></pre></div>
 <p>The rest of the code works with either dataset. Remove constant
-pixels and make one neighbor graph for both fits. Each neighborhood
-contains the image itself and fourteen other images; sorting equal
-distances by row index makes the selection consistent when there are
-ties. The calls below specify the RSpectra tolerance used for the
-figures.</p>
+pixels and save the neighborhoods from standard LTSA with
+<code>include_nn = TRUE</code>. Each contains the image itself and
+fourteen other images. Passing <code>standard$nn_idx</code> to the
+second fit keeps those neighborhoods fixed while we change the
+normalization.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">X</span> <span class="op">&lt;-</span> <span class="va">images</span><span class="op">$</span><span class="va">data</span></span>
 <span><span class="va">keep</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/apply.html" class="external-link">apply</a></span><span class="op">(</span><span class="va">X</span>, <span class="fl">2</span>, <span class="kw">function</span><span class="op">(</span><span class="va">column</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">min</a></span><span class="op">(</span><span class="va">column</span><span class="op">)</span> <span class="op">!=</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">column</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">X</span> <span class="op">&lt;-</span> <span class="va">X</span><span class="op">[</span>, <span class="va">keep</span>, drop <span class="op">=</span> <span class="cn">FALSE</span><span class="op">]</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">20260825</span><span class="op">)</span></span>
-<span><span class="va">nn</span> <span class="op">&lt;-</span> <span class="fu">rnndescent</span><span class="fu">::</span><span class="fu"><a href="https://jlmelville.github.io/rnndescent/reference/nnd_knn.html" class="external-link">nnd_knn</a></span><span class="op">(</span><span class="va">X</span>, k <span class="op">=</span> <span class="fl">16</span>, n_threads <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
-<span><span class="va">graph</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/t.html" class="external-link">t</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">X</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>  <span class="kw">function</span><span class="op">(</span><span class="va">i</span><span class="op">)</span> <span class="op">{</span></span>
-<span>    <span class="va">neighbors</span> <span class="op">&lt;-</span> <span class="va">nn</span><span class="op">$</span><span class="va">idx</span><span class="op">[</span><span class="va">i</span>, <span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="va">nn</span><span class="op">$</span><span class="va">dist</span><span class="op">[</span><span class="va">i</span>, <span class="op">]</span>, <span class="va">nn</span><span class="op">$</span><span class="va">idx</span><span class="op">[</span><span class="va">i</span>, <span class="op">]</span><span class="op">)</span><span class="op">]</span></span>
-<span>    <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">i</span>, <span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">neighbors</span><span class="op">[</span><span class="va">neighbors</span> <span class="op">!=</span> <span class="va">i</span><span class="op">]</span>, <span class="fl">14</span><span class="op">)</span><span class="op">)</span></span>
-<span>  <span class="op">}</span>,</span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/integer.html" class="external-link">integer</a></span><span class="op">(</span><span class="fl">15</span><span class="op">)</span></span>
-<span><span class="op">)</span><span class="op">)</span></span>
-<span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">20260825</span><span class="op">)</span></span>
-<span><span class="va">standard</span> <span class="op">&lt;-</span> <span class="fu">flotsam</span><span class="fu">::</span><span class="fu"><a href="../reference/ltsa.html">ltsa</a></span><span class="op">(</span></span>
-<span>  <span class="va">X</span>,</span>
-<span>  nn_method <span class="op">=</span> <span class="va">graph</span>,</span>
-<span>  ndim <span class="op">=</span> <span class="fl">2</span>,</span>
-<span>  spectral_dim <span class="op">=</span> <span class="fl">2</span>,</span>
-<span>  eig_method <span class="op">=</span> <span class="st">"rspectra"</span>,</span>
-<span>  tol <span class="op">=</span> <span class="fl">1e-6</span>,</span>
-<span>  eig_k <span class="op">=</span> <span class="fl">8</span>,</span>
-<span>  normalize <span class="op">=</span> <span class="cn">FALSE</span></span>
-<span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">20260825</span><span class="op">)</span></span>
+<span><span class="va">standard</span> <span class="op">&lt;-</span> <span class="fu">flotsam</span><span class="fu">::</span><span class="fu"><a href="../reference/ltsa.html">ltsa</a></span><span class="op">(</span><span class="va">X</span>, output <span class="op">=</span> <span class="st">"result"</span>, include_nn <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="va">normalized</span> <span class="op">&lt;-</span> <span class="fu">flotsam</span><span class="fu">::</span><span class="fu"><a href="../reference/ltsa.html">ltsa</a></span><span class="op">(</span></span>
 <span>  <span class="va">X</span>,</span>
-<span>  nn_method <span class="op">=</span> <span class="va">graph</span>,</span>
-<span>  ndim <span class="op">=</span> <span class="fl">2</span>,</span>
-<span>  spectral_dim <span class="op">=</span> <span class="fl">2</span>,</span>
-<span>  eig_method <span class="op">=</span> <span class="st">"rspectra"</span>,</span>
-<span>  tol <span class="op">=</span> <span class="fl">1e-6</span>,</span>
-<span>  eig_k <span class="op">=</span> <span class="fl">8</span>,</span>
-<span>  normalize <span class="op">=</span> <span class="cn">TRUE</span></span>
-<span><span class="op">)</span></span></code></pre></div>
+<span>  nn_method <span class="op">=</span> <span class="va">standard</span><span class="op">$</span><span class="va">nn_idx</span>,</span>
+<span>  normalize <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  output <span class="op">=</span> <span class="st">"result"</span></span>
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">standard</span></span>
+<span><span class="va">normalized</span></span></code></pre></div>
 <p>Before plotting, align the standard fit to the normalized fit. This
 helper centers the two embeddings, finds a rotation or reflection, and
 fits a uniform scale. It preserves the shape of each embedding.</p>
@@ -543,7 +521,8 @@ fits a uniform scale. It preserves the shape of each embedding.</p>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">20260825</span><span class="op">)</span></span>
 <span><span class="va">rows</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample.int</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">X</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">coordinates</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="fu">align_to</span><span class="op">(</span><span class="va">standard</span>, <span class="va">normalized</span><span class="op">)</span><span class="op">[</span><span class="va">rows</span>, <span class="op">]</span>, <span class="va">normalized</span><span class="op">[</span><span class="va">rows</span>, <span class="op">]</span><span class="op">)</span></span>
+<span><span class="va">aligned</span> <span class="op">&lt;-</span> <span class="fu">align_to</span><span class="op">(</span><span class="va">standard</span><span class="op">$</span><span class="va">embedding</span>, <span class="va">normalized</span><span class="op">$</span><span class="va">embedding</span><span class="op">)</span></span>
+<span><span class="va">coordinates</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="va">aligned</span><span class="op">[</span><span class="va">rows</span>, <span class="op">]</span>, <span class="va">normalized</span><span class="op">$</span><span class="va">embedding</span><span class="op">[</span><span class="va">rows</span>, <span class="op">]</span><span class="op">)</span></span>
 <span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu">vizier</span><span class="fu">::</span><span class="fu">embed_ggplot</span><span class="op">(</span></span>
 <span>  <span class="va">coordinates</span>,</span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="va">labels</span><span class="op">[</span><span class="va">rows</span><span class="op">]</span>, <span class="fl">2</span><span class="op">)</span>,</span>
@@ -573,9 +552,9 @@ keeps later classes from systematically covering earlier ones.</p>
 <p>The complete-dataset examples use the two retained spectral
 coordinates shown here. For the ankle-boot, S-curve and CIFAR examples,
 use <code>spectral_dim = 12</code> and <code>eig_k = 16</code>, still
-plotting the first two coordinates. The same seed was used for neighbor
-search and each fit throughout the article, and for generating the
-S-curve with <code>snedata::s_curve_hole(n_samples = 1500)</code>.</p>
+plotting the first two coordinates. We used the same seed for neighbor
+search and for generating the S-curve with
+<code>snedata::s_curve_hole(n_samples = 1500)</code>.</p>
 <p>The image data are <a href="https://yann.lecun.com/exdb/mnist/" class="external-link">MNIST</a> (Yann LeCun, Corinna
 Cortes, and Christopher Burges), <a href="https://arxiv.org/abs/1708.07747" class="external-link">Fashion-MNIST</a> (Han Xiao,
 Kashif Rasul, and Roland Vollgraf) and <a href="https://www.cs.toronto.edu/~kriz/cifar.html" class="external-link">CIFAR-10</a> (Alex
