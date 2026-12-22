@@ -74,7 +74,7 @@
 <h2 id="input-and-neighborhoods">Input and neighborhoods<a class="anchor" aria-label="anchor" href="#input-and-neighborhoods"></a>
 </h2>
 <p><code><a href="reference/ltsa.html">ltsa()</a></code> accepts a numeric matrix or a data frame and ignores non-numeric columns. Each neighborhood must contain at least <code>ndim + 2</code> observations. The default is 15 where the sample size permits.</p>
-<p>For reproducibility, use <code><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed()</a></code> and keep <code>n_threads = 1</code>. Approximate neighbor search uses randomness, and the iterative solver can too, even with <code>nn_method = "exact"</code>. You can also supply an index matrix or a sparse adjacency matrix to <code>nn_method</code>. Sparse graphs need the same number of off-diagonal neighbors in each row.</p>
+<p>For reproducibility, use <code><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed()</a></code> and keep <code>n_threads = 1</code>. Approximate neighbor search uses randomness. The <code>"irlba"</code> and <code>"svdr"</code> solvers can also use randomness with exact neighbors. You can supply an index matrix or a sparse adjacency matrix to <code>nn_method</code>. Sparse graphs need the same number of off-diagonal neighbors in each row.</p>
 </div>
 <div class="section level2">
 <h2 id="example">Example<a class="anchor" aria-label="anchor" href="#example"></a>
@@ -107,7 +107,7 @@
 <span><span class="op">}</span></span></code></pre></div>
 <p align="center">
 <img src="reference/figures/swiss-roll-before.png" alt="Swiss roll before LTSA" width="45%"><img src="reference/figures/swiss-roll-after-ltsa.png" alt="Swiss roll after LTSA" width="45%"></p>
-<p>The default <code>ltsa(swiss_roll)</code> returns the embedding matrix. The detailed fit above lets you inspect the graph and the solve. A weak boundary gap means the next direction has nearly the same energy as the last one shown. The roll can still unfold well, but small changes may move its axes. For an invalid fit, inspect the messages before interpreting the coordinates.</p>
+<p>The default <code>ltsa(swiss_roll)</code> returns the embedding matrix. The detailed fit above lets you inspect the graph and the solve. A weak boundary gap means the next direction found has nearly the same energy as the last one shown. The warning alone cannot tell you whether the solver missed a direction. If the map looks bent, compare it with <code>eig_method = "eig"</code> on the same graph when the dataset is small enough. Use an invalid fit for diagnosis only.</p>
 <p>To compare ordinary and normalized LTSA on the same graph, reuse <code>fit$nn_idx</code>.</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>

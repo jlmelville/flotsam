@@ -83,10 +83,11 @@ worked examples of interpreting extra modes.</p>
 <h2 id="start-with-the-result-object">Start with the Result Object<a class="anchor" aria-label="anchor" href="#start-with-the-result-object"></a>
 </h2>
 <p>Request <code>output = "result"</code>, then inspect status and
-messages before tuning anything. The detailed result keeps the
-coordinates even when the solve is invalid, so use those coordinates for
-diagnosis only. This Swiss-roll example uses exact neighbors, seeds the
-iterative solver, and saves the graph for later comparisons.</p>
+messages before tuning anything. If the solver returns too few
+candidates, the call stops. If you get a result with
+<code>status = "invalid"</code>, use its coordinates for diagnosis only.
+This Swiss-roll example uses exact neighbors and saves the graph for
+later comparisons.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">20260825</span><span class="op">)</span></span>
 <span><span class="va">n</span> <span class="op">&lt;-</span> <span class="fl">1000</span></span>
@@ -143,8 +144,8 @@ selected directions can still be accurate.</p>
 <span>  <span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt;       scope  status boundary_gap max_scaled_residual</span></span>
-<span><span class="co">#&gt; 1 displayed warning   1.2355e-06          4.4733e-07</span></span>
-<span><span class="co">#&gt; 2  retained warning   2.9753e-05          4.4733e-07</span></span>
+<span><span class="co">#&gt; 1 displayed warning   1.2355e-06          2.6147e-15</span></span>
+<span><span class="co">#&gt; 2  retained warning   2.9753e-05          2.8178e-15</span></span>
 <span></span>
 <span><span class="va">diagnostic_fit</span><span class="op">$</span><span class="va">eigen</span><span class="op">$</span><span class="va">messages</span></span>
 <span><span class="co">#&gt; [1] "Weak Ritz boundary gap after the selected block: 1.235e-06 &lt; 1e-04."</span></span>
@@ -166,11 +167,11 @@ selected directions can still be accurate.</p>
 <p>Here the selected scaled residuals are below the default diagnostic
 tolerance, the effective-neighborhood graph has one component, and every
 local basis has the requested rank. Both statuses instead point to weak
-Ritz boundary gaps. The evidence therefore points away from a
-disconnected graph, deficient local geometry, or gross eigensolver error
-and toward inspecting neighboring modes together. The next action is to
-retain a larger block from this operator, as the example already does,
-rather than changing <code>ndim</code> and rebuilding it.</p>
+Ritz boundary gaps. The gap compares directions the solver found. It
+tells us little about a direction it missed. If the map looks wrong,
+compare the fitted span with a dense or tighter solve on the same graph.
+If the spans agree, inspect the neighboring modes together, as we can do
+here with <code>spectral_dim = 4</code>.</p>
 </div>
 <div class="section level2">
 <h2 id="choose-the-next-action-from-the-signal">Choose the Next Action from the Signal<a class="anchor" aria-label="anchor" href="#choose-the-next-action-from-the-signal"></a>
@@ -188,19 +189,23 @@ rather than changing <code>ndim</code> and rebuilding it.</p>
 </tr></thead>
 <tbody>
 <tr class="odd">
-<td>Backend failure or <code>status = "invalid"</code>
-</td>
-<td>The solve failed its accuracy checks or missed a lower
-direction</td>
-<td>Compare a stricter solve on the same graph or use dense
-<code>"eig"</code> on small inputs</td>
+<td>Too few converged vectors</td>
+<td>The solver could not supply the requested candidates</td>
+<td>Increase <code>maxitr</code> for RSpectra, try a wider
+<code>eig_k</code>, or use dense <code>"eig"</code> on small inputs</td>
 </tr>
 <tr class="even">
+<td><code>status = "invalid"</code></td>
+<td>The returned span failed an accuracy check</td>
+<td>Compare a tighter solve on the same graph or use dense
+<code>"eig"</code> on small inputs</td>
+</tr>
+<tr class="odd">
 <td>Unavailable gap or a large spare residual</td>
 <td>The next direction is missing or inaccurate</td>
 <td>Increase <code>eig_k</code> and check the boundary again</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Weak displayed gap or
 <code>near_zero_block_truncated = TRUE</code>
 </td>
@@ -209,13 +214,13 @@ direction</td>
 <code>spectral_dim</code>, and interpret the span rather than individual
 coordinates</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>assembly$component_count &gt; 1</code></td>
 <td>Effective neighborhoods form disconnected groups</td>
 <td>Increase or revise neighborhood construction, or analyze the
 components separately</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Positive <code>rank_deficient_count</code>
 </td>
 <td>Some neighborhoods cannot support the requested local tangent
@@ -224,7 +229,7 @@ rank</td>
 <code>n_neighbors</code> or <code>ndim</code>
 </td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Clean structural and solver diagnostics, but localized or collapsed
 coordinates</td>
 <td>The estimator or selected span may not match the intended
@@ -286,8 +291,8 @@ Each solve resets the eigensolver seed.</p>
 <td>
 <code>eig_k = 6</code>, <code>tol = 1e-6</code>
 </td>
-<td>Warning result; bent two-dimensional span</td>
-<td align="right">0.0463</td>
+<td>Warning result with a bent two-dimensional span</td>
+<td align="right">0.046</td>
 </tr>
 <tr class="even">
 <td>
@@ -300,7 +305,7 @@ Each solve resets the eigensolver seed.</p>
 <td>
 <code>eig_k = 18</code>, <code>tol = 1e-8</code>
 </td>
-<td>Warning result; expected unrolled span recovered</td>
+<td>Warning result with the expected unrolled span</td>
 <td align="right">0.999999</td>
 </tr>
 </tbody>
@@ -385,21 +390,20 @@ select the backend explicitly before passing its controls:</p>
 <span>  eig_method <span class="op">=</span> <span class="st">"rspectra"</span>,</span>
 <span>  eig_k <span class="op">=</span> <span class="fl">16</span>,</span>
 <span>  output <span class="op">=</span> <span class="st">"result"</span>,</span>
-<span>  tol <span class="op">=</span> <span class="fl">1e-8</span>,</span>
+<span>  tol <span class="op">=</span> <span class="fl">1e-10</span>,</span>
 <span>  maxitr <span class="op">=</span> <span class="fl">5000</span>,</span>
 <span>  ncv <span class="op">=</span> <span class="fl">40</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <p>Reusing <code>diagnostic_fit$nn_idx</code> keeps the neighborhoods
 fixed. Keep the row order and <code>include_self</code> setting the same
 when passing indices to another fit.</p>
-<p>The package default <code>tol = 1e-6</code> is looser than RSpectra’s
-own default. Moving from <code>1e-6</code> to <code>1e-8</code> is
-therefore <strong>tightening</strong> the tolerance. If that stricter
-solve cannot return the requested candidate span, increasing
-<code>eig_k</code> may help, as in the S-curve example; simply
-tightening <code>tol</code>, enlarging <code>ncv</code>, or raising the
-iteration limit does not recover a direction absent from the candidate
-span.</p>
+<p>By default <code><a href="../reference/ltsa.html">ltsa()</a></code> uses <code>tol = 1e-8</code> whenever
+it calls RSpectra. The comparison above tightens that to
+<code>1e-10</code>. This can take longer and can exhaust the iteration
+limit. Increasing <code>maxitr</code> can allow more vectors to
+converge, but even full convergence does not guarantee that the solver
+found the lowest modes. A wider request can help, as in the S-curve
+example.</p>
 <p>Backend-specific controls passed through <code>...</code> are
 deliberately curated:</p>
 <ul>
@@ -424,9 +428,9 @@ another backend are rejected.</p>
 provides a useful eigenvalue or eigenspace reference. It is too
 expensive for large datasets, and repeated eigenspaces still make
 individual eigenvectors non-unique. For larger problems start with
-RSpectra and use <code>"irlba"</code> for an independent cross-check.
-Treat the randomized <code>"svdr"</code> route as experimental and check
-the residuals before interpreting its coordinates.</p>
+RSpectra. You can also compare with <code>"irlba"</code>, but both
+iterative methods can miss low modes. Treat the randomized
+<code>"svdr"</code> route as experimental.</p>
 </div>
 <div class="section level2">
 <h2 id="why-eig_k-can-matter">Why <code>eig_k</code> Can Matter<a class="anchor" aria-label="anchor" href="#why-eig_k-can-matter"></a>

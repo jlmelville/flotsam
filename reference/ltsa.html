@@ -118,7 +118,7 @@ values are:</p><ul><li><p><code>"auto"</code> Use dense <code><a href="https://r
 <li><p><code>"rspectra"</code> Always use <code><a href="https://rdrr.io/pkg/RSpectra/man/eigs.html" class="external-link">RSpectra::eigs_sym()</a></code>. This method can
 report hard backend convergence failures through RSpectra's <code>nconv</code>
 metadata.</p></li>
-<li><p><code>"irlba"</code> Use <code><a href="https://rdrr.io/pkg/irlba/man/irlba.html" class="external-link">irlba::irlba()</a></code> as an independent iterative cross-check.</p></li>
+<li><p><code>"irlba"</code> Use <code><a href="https://rdrr.io/pkg/irlba/man/irlba.html" class="external-link">irlba::irlba()</a></code> as an alternative iterative solver.</p></li>
 <li><p><code>"svdr"</code> Use the experimental randomized <code><a href="https://rdrr.io/pkg/irlba/man/svdr.html" class="external-link">irlba::svdr()</a></code> route.
 Check residuals carefully, as it can miss the requested accuracy.</p></li>
 <li><p><code>"eig"</code> or <code>"eigen"</code> Use the <code><a href="https://rdrr.io/r/base/eigen.html" class="external-link">base::eigen()</a></code> function. This is only
@@ -190,8 +190,8 @@ neighbors. This setting does not control LTSA matrix assembly.</p></dd>
 <dd><p>Number of threads to use when constructing the LTSA
 alignment matrix <code>B</code> after nearest neighbors are computed. The default
 <code>1</code> requests serial assembly. Values greater than <code>1</code> request parallel
-assembly, which trades additional temporary storage for speed. See the
-<a href="https://jlmelville.github.io/flotsam/articles/numerical-diagnostics.html#threading">threading note</a>
+assembly. Peak memory use depends on neighborhood size and overlap. See the
+<a href="https://jlmelville.github.io/flotsam/articles/numerical-diagnostics.html#threading-and-cross-implementation-checks">threading note</a>
 about avoiding oversubscription when BLAS is also multithreaded.</p></dd>
 
 
@@ -267,7 +267,9 @@ the effective-neighborhood graph or analyze its components separately.</p>
 
 <p>With <code>output = "embedding"</code>, a warning returns coordinates and an invalid
 solve stops. With <code>output = "result"</code>, check <code>eigen$status</code> before using
-the coordinates. An <code>"invalid"</code> result includes them for inspection only.</p>
+the coordinates. An <code>"invalid"</code> result includes them for inspection only.
+If the solver fails to return enough candidates, both calls stop before
+there are coordinates to inspect.</p>
 <p>A small residual measures the accuracy of a selected eigenpair. An
 iterative solve can still miss a lower mode. When the projected span
 retains its full rank or contains a near-zero mode, <code>ltsa()</code> can check
@@ -338,8 +340,8 @@ when <code>n &lt;= dense_n</code> or <code>eig_k &gt;= dense_fraction * n</code>
 <code>100</code> and <code>0.5</code>.</p></li>
 </ul><p>Backend controls for explicit iterative methods:</p><ul><li><p><code>"rspectra"</code>: <code>tol</code>, <code>maxitr</code>, and <code>ncv</code>. See
 <a href="https://rdrr.io/pkg/RSpectra/man/eigs.html" class="external-link">RSpectra::eigs_sym()</a> for their meanings. The
-package default for <code>tol</code> is <code>1e-6</code>, deliberately looser than RSpectra's
-own <code>1e-10</code> default; specify <code>tol</code> for a like-for-like comparison.</p></li>
+default <code>tol</code> is <code>1e-8</code> both here and when <code>"auto"</code> selects RSpectra.
+To try a tighter tolerance, use <code>eig_method = "rspectra", tol = 1e-10</code>.</p></li>
 <li><p><code>"irlba"</code>: <code>tol</code>, <code>maxit</code>, and <code>reorth</code>.
 See <a href="https://rdrr.io/pkg/irlba/man/irlba.html" class="external-link">irlba::irlba()</a> for their meanings.</p></li>
 <li><p><code>"svdr"</code>: <code>tol</code>, <code>it</code>, and <code>extra</code>. See
@@ -407,7 +409,7 @@ On the Equivalence of HLLE and LTSA.
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.003211005</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $scaled_spare_residual</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 5.567877e-16</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 5.474581e-16</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="va">normalized</span> <span class="op">&lt;-</span> <span class="fu">ltsa</span><span class="op">(</span></span></span>
 <span class="r-in"><span>  <span class="va">small_iris</span>,</span></span>

@@ -16,10 +16,10 @@ for worked examples of interpreting extra modes.
 ## Start with the Result Object
 
 Request `output = "result"`, then inspect status and messages before
-tuning anything. The detailed result keeps the coordinates even when the
-solve is invalid, so use those coordinates for diagnosis only. This
-Swiss-roll example uses exact neighbors, seeds the iterative solver, and
-saves the graph for later comparisons.
+tuning anything. If the solver returns too few candidates, the call
+stops. If you get a result with `status = "invalid"`, use its
+coordinates for diagnosis only. This Swiss-roll example uses exact
+neighbors and saves the graph for later comparisons.
 
 ``` r
 
@@ -81,8 +81,8 @@ data.frame(
   )
 )
 #>       scope  status boundary_gap max_scaled_residual
-#> 1 displayed warning   1.2355e-06          4.4733e-07
-#> 2  retained warning   2.9753e-05          4.4733e-07
+#> 1 displayed warning   1.2355e-06          2.6147e-15
+#> 2  retained warning   2.9753e-05          2.8178e-15
 
 diagnostic_fit$eigen$messages
 #> [1] "Weak Ritz boundary gap after the selected block: 1.235e-06 < 1e-04."
@@ -110,17 +110,18 @@ data.frame(
 Here the selected scaled residuals are below the default diagnostic
 tolerance, the effective-neighborhood graph has one component, and every
 local basis has the requested rank. Both statuses instead point to weak
-Ritz boundary gaps. The evidence therefore points away from a
-disconnected graph, deficient local geometry, or gross eigensolver error
-and toward inspecting neighboring modes together. The next action is to
-retain a larger block from this operator, as the example already does,
-rather than changing `ndim` and rebuilding it.
+Ritz boundary gaps. The gap compares directions the solver found. It
+tells us little about a direction it missed. If the map looks wrong,
+compare the fitted span with a dense or tighter solve on the same graph.
+If the spans agree, inspect the neighboring modes together, as we can do
+here with `spectral_dim = 4`.
 
 ## Choose the Next Action from the Signal
 
 | Signal | What it supports | Next action |
 |----|----|----|
-| Backend failure or `status = "invalid"` | The solve failed its accuracy checks or missed a lower direction | Compare a stricter solve on the same graph or use dense `"eig"` on small inputs |
+| Too few converged vectors | The solver could not supply the requested candidates | Increase `maxitr` for RSpectra, try a wider `eig_k`, or use dense `"eig"` on small inputs |
+| `status = "invalid"` | The returned span failed an accuracy check | Compare a tighter solve on the same graph or use dense `"eig"` on small inputs |
 | Unavailable gap or a large spare residual | The next direction is missing or inaccurate | Increase `eig_k` and check the boundary again |
 | Weak displayed gap or `near_zero_block_truncated = TRUE` | The requested prefix is not isolated from adjacent modes | Keep `ndim` fixed, retain adjacent modes with `spectral_dim`, and interpret the span rather than individual coordinates |
 | `assembly$component_count > 1` | Effective neighborhoods form disconnected groups | Increase or revise neighborhood construction, or analyze the components separately |
@@ -159,9 +160,9 @@ In this run:
 
 | Candidate request | Outcome | Minimum latent-coordinate R-squared |
 |----|----|---:|
-| `eig_k = 6`, `tol = 1e-6` | Warning result; bent two-dimensional span | 0.0463 |
+| `eig_k = 6`, `tol = 1e-6` | Warning result with a bent two-dimensional span | 0.046 |
 | `eig_k = 6`, `tol = 1e-8` | RSpectra fails with 0 of 6 candidates converged | — |
-| `eig_k = 18`, `tol = 1e-8` | Warning result; expected unrolled span recovered | 0.999999 |
+| `eig_k = 18`, `tol = 1e-8` | Warning result with the expected unrolled span | 0.999999 |
 
 To calculate R-squared, regress each original latent coordinate on the
 two embedding coordinates. This measures how well the embedding can
@@ -255,7 +256,7 @@ strict_fit <- ltsa(
   eig_method = "rspectra",
   eig_k = 16,
   output = "result",
-  tol = 1e-8,
+  tol = 1e-10,
   maxitr = 5000,
   ncv = 40
 )
@@ -265,12 +266,13 @@ Reusing `diagnostic_fit$nn_idx` keeps the neighborhoods fixed. Keep the
 row order and `include_self` setting the same when passing indices to
 another fit.
 
-The package default `tol = 1e-6` is looser than RSpectra’s own default.
-Moving from `1e-6` to `1e-8` is therefore **tightening** the tolerance.
-If that stricter solve cannot return the requested candidate span,
-increasing `eig_k` may help, as in the S-curve example; simply
-tightening `tol`, enlarging `ncv`, or raising the iteration limit does
-not recover a direction absent from the candidate span.
+By default
+[`ltsa()`](https://jlmelville.github.io/flotsam/reference/ltsa.md) uses
+`tol = 1e-8` whenever it calls RSpectra. The comparison above tightens
+that to `1e-10`. This can take longer and can exhaust the iteration
+limit. Increasing `maxitr` can allow more vectors to converge, but even
+full convergence does not guarantee that the solver found the lowest
+modes. A wider request can help, as in the S-curve example.
 
 Backend-specific controls passed through `...` are deliberately curated:
 
@@ -287,10 +289,9 @@ For a small diagnostic case, `eig_method = "eig"` (or its `"eigen"`
 alias) computes the full dense eigensystem and provides a useful
 eigenvalue or eigenspace reference. It is too expensive for large
 datasets, and repeated eigenspaces still make individual eigenvectors
-non-unique. For larger problems start with RSpectra and use `"irlba"`
-for an independent cross-check. Treat the randomized `"svdr"` route as
-experimental and check the residuals before interpreting its
-coordinates.
+non-unique. For larger problems start with RSpectra. You can also
+compare with `"irlba"`, but both iterative methods can miss low modes.
+Treat the randomized `"svdr"` route as experimental.
 
 ## Why `eig_k` Can Matter
 

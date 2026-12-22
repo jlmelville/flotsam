@@ -451,7 +451,8 @@ labels <- images$meta$label
 The rest of the code works with either dataset. Remove constant pixels
 and make one neighbor graph for both fits. Each neighborhood contains
 the image itself and fourteen other images; sorting equal distances by
-row index makes the selection consistent when there are ties.
+row index makes the selection consistent when there are ties. The calls
+below specify the RSpectra tolerance used for the figures.
 
 ``` r
 
@@ -477,6 +478,7 @@ standard <- flotsam::ltsa(
   ndim = 2,
   spectral_dim = 2,
   eig_method = "rspectra",
+  tol = 1e-6,
   eig_k = 8,
   normalize = FALSE
 )
@@ -487,6 +489,7 @@ normalized <- flotsam::ltsa(
   ndim = 2,
   spectral_dim = 2,
   eig_method = "rspectra",
+  tol = 1e-6,
   eig_k = 8,
   normalize = TRUE
 )

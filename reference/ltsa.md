@@ -89,7 +89,7 @@ ltsa(
 
   - `"irlba"` Use
     [`irlba::irlba()`](https://rdrr.io/pkg/irlba/man/irlba.html) as an
-    independent iterative cross-check.
+    alternative iterative solver.
 
   - `"svdr"` Use the experimental randomized
     [`irlba::svdr()`](https://rdrr.io/pkg/irlba/man/svdr.html) route.
@@ -167,10 +167,10 @@ ltsa(
 
   Number of threads to use when constructing the LTSA alignment matrix
   `B` after nearest neighbors are computed. The default `1` requests
-  serial assembly. Values greater than `1` request parallel assembly,
-  which trades additional temporary storage for speed. See the
+  serial assembly. Values greater than `1` request parallel assembly.
+  Peak memory use depends on neighborhood size and overlap. See the
   [threading
-  note](https://jlmelville.github.io/flotsam/articles/numerical-diagnostics.html#threading)
+  note](https://jlmelville.github.io/flotsam/articles/numerical-diagnostics.html#threading-and-cross-implementation-checks)
   about avoiding oversubscription when BLAS is also multithreaded.
 
 - verbose:
@@ -249,7 +249,8 @@ effective-neighborhood graph or analyze its components separately.
 With `output = "embedding"`, a warning returns coordinates and an
 invalid solve stops. With `output = "result"`, check `eigen$status`
 before using the coordinates. An `"invalid"` result includes them for
-inspection only.
+inspection only. If the solver fails to return enough candidates, both
+calls stop before there are coordinates to inspect.
 
 A small residual measures the accuracy of a selected eigenpair. An
 iterative solve can still miss a lower mode. When the projected span
@@ -323,9 +324,9 @@ Backend controls for explicit iterative methods:
 
 - `"rspectra"`: `tol`, `maxitr`, and `ncv`. See
   [RSpectra::eigs_sym()](https://rdrr.io/pkg/RSpectra/man/eigs.html) for
-  their meanings. The package default for `tol` is `1e-6`, deliberately
-  looser than RSpectra's own `1e-10` default; specify `tol` for a
-  like-for-like comparison.
+  their meanings. The default `tol` is `1e-8` both here and when
+  `"auto"` selects RSpectra. To try a tighter tolerance, use
+  `eig_method = "rspectra", tol = 1e-10`.
 
 - `"irlba"`: `tol`, `maxit`, and `reorth`. See
   [irlba::irlba()](https://rdrr.io/pkg/irlba/man/irlba.html) for their
@@ -402,7 +403,7 @@ iris_result$eigen$diagnostics
 #> [1] 0.003211005
 #> 
 #> $scaled_spare_residual
-#> [1] 5.567877e-16
+#> [1] 5.474581e-16
 #> 
 normalized <- ltsa(
   small_iris,
