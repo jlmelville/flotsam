@@ -249,7 +249,15 @@ test_that("public embedding status is actionable and result status is inspectabl
 })
 
 test_that("all solver methods support detailed public results", {
-  methods <- c("auto", "rspectra", "irlba", "svdr", "eig", "eigen")
+  methods <- c(
+    "auto",
+    "rspectra",
+    "shift_invert",
+    "irlba",
+    "svdr",
+    "eig",
+    "eigen"
+  )
 
   for (method in methods) {
     set.seed(7)
@@ -271,7 +279,7 @@ test_that("all solver methods support detailed public results", {
 })
 
 test_that("normalized iterative detailed results have consistent shape", {
-  methods <- c("rspectra", "irlba", "svdr")
+  methods <- c("rspectra", "shift_invert", "irlba", "svdr")
 
   for (method in methods) {
     set.seed(8)

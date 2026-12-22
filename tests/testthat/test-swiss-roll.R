@@ -58,6 +58,47 @@ test_that("too few converged candidates stop both public output modes", {
   }
 })
 
+test_that("explicit shift-invert recovers both directions with a short solve", {
+  roll <- swiss_roll_fixture(500L, seed = 4)
+  for (normalize in c(FALSE, TRUE)) {
+    reference <- ltsa(
+      roll$X,
+      nn_method = "exact",
+      normalize = normalize,
+      eig_method = "eig",
+      output = "result",
+      include_nn = TRUE,
+      include_B = TRUE
+    )
+    # Use the same iteration budget as the ordinary RSpectra failure above.
+    set.seed(4)
+    fit <- ltsa(
+      roll$X,
+      nn_method = reference$nn_idx,
+      normalize = normalize,
+      eig_method = "shift_invert",
+      ncv = 20L,
+      maxitr = 20L,
+      tol = 1e-8,
+      output = "result",
+      include_B = TRUE
+    )
+
+    expect_identical(fit$B, reference$B)
+    expect_identical(fit$eigen$method, "shift_invert")
+    expect_identical(fit$eigen$backend$name, "rspectra")
+    expect_identical(fit$eigen$backend$nconv, fit$eigen$eig_k)
+    expect_identical(fit$eigen$status, "warning")
+    expect_true(any(grepl("Weak Ritz boundary gap", fit$eigen$messages)))
+    scale <- if (normalize) sqrt(diag(fit$B)) else 1
+    expect_same_subspace(
+      scale * fit$embedding,
+      scale * reference$embedding,
+      tolerance = 1e-5
+    )
+  }
+})
+
 test_that("explicit RSpectra path unfolds a Swiss roll", {
   roll <- swiss_roll_fixture(500L, seed = 42)
   swiss_embedding <- NULL

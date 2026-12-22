@@ -63,9 +63,13 @@ values are:
 \item \code{"auto"} Use dense \code{\link[base:eigen]{base::eigen()}} when \code{n <= dense_n} or
 \code{eig_k >= dense_fraction * n}, and otherwise use
 \code{\link[RSpectra:eigs_sym]{RSpectra::eigs_sym()}}. This is the default.
-\item \code{"rspectra"} Always use \code{\link[RSpectra:eigs_sym]{RSpectra::eigs_sym()}}. This method can
-report hard backend convergence failures through RSpectra's \code{nconv}
-metadata.
+\item \code{"rspectra"} Use \code{\link[RSpectra:eigs_sym]{RSpectra::eigs_sym()}} on a shifted matrix, as
+when \code{"auto"} selects RSpectra.
+\item \code{"shift_invert"} Use RSpectra in shift-invert mode to target
+eigenvalues near zero. This can be faster and recover directions
+that ordinary iteration misses. The sparse factorization can also
+take much longer or exhaust available memory, depending on how the
+neighborhoods connect. Only an explicit request uses this method.
 \item \code{"irlba"} Use \code{\link[irlba:irlba]{irlba::irlba()}} as an alternative iterative solver.
 \item \code{"svdr"} Use the experimental randomized \code{\link[irlba:svdr]{irlba::svdr()}} route.
 Check residuals carefully, as it can miss the requested accuracy.
@@ -274,7 +278,7 @@ when \code{n <= dense_n} or \code{eig_k >= dense_fraction * n}; their defaults a
 
 Backend controls for explicit iterative methods:
 \itemize{
-\item \code{"rspectra"}: \code{tol}, \code{maxitr}, and \code{ncv}. See
+\item \code{"rspectra"} and \code{"shift_invert"} accept \code{tol}, \code{maxitr}, and \code{ncv}. See
 \link[RSpectra:eigs_sym]{RSpectra::eigs_sym()} for their meanings. The
 default \code{tol} is \code{1e-8} both here and when \code{"auto"} selects RSpectra.
 To try a tighter tolerance, use \verb{eig_method = "rspectra", tol = 1e-10}.
@@ -294,13 +298,16 @@ They are accepted for every eigensolver mode and do not affect backend
 selection.
 Dense \code{"eig"}/\code{"eigen"} accepts only these diagnostic controls.
 
-\code{shift_eps} controls the positive shift margin used by iterative methods and
-defaults to \code{1e-6}. It is accepted only with an explicit iterative method.
-Backend controls are accepted only with their explicit backend. The
-requested policy or canonical method is stored in \code{eigen$method}
+\code{shift_eps} controls the positive shift margin for \code{"rspectra"},
+\code{"irlba"}, and \code{"svdr"} and defaults to \code{1e-6}. The \code{"shift_invert"}
+method sets its own small negative shift. If factorization fails or
+too few vectors converge, the call stops without trying another method.
+
+The requested policy or canonical method is stored in \code{eigen$method}
 (\code{"eigen"} becomes \code{"eig"}), while \code{eigen$backend$name} identifies the
 backend actually used (\code{"dense_eigen"}, \code{"rspectra"}, \code{"irlba"}, or
-\code{"svdr"}). \code{output = "B"} does not accept eigenanalysis controls in \code{...}.
+\code{"svdr"}). For \code{"shift_invert"} the backend is \code{"rspectra"}.
+\code{output = "B"} does not accept eigenanalysis controls in \code{...}.
 }
 
 \examples{
@@ -326,6 +333,17 @@ iris_result$eigen$messages
 iris_result$eigen$method
 iris_result$eigen$backend$name
 iris_result$eigen$diagnostics
+
+# Compare shift-invert on the same neighborhoods.
+inverse_fit <- ltsa(
+  small_iris,
+  nn_method = iris_result$nn_idx,
+  eig_method = "shift_invert",
+  eig_k = 8,
+  output = "result"
+)
+inverse_fit$eigen$status
+
 normalized <- ltsa(
   small_iris,
   nn_method = iris_result$nn_idx,

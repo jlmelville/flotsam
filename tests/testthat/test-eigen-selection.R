@@ -407,8 +407,28 @@ test_that("Ritz driver calls the provider exactly once", {
   expect_identical(res$eigen$status, "ok")
 })
 
+test_that("shift-invert stops when its candidate request does not converge", {
+  set.seed(2247)
+  X <- matrix(rnorm(3000), 300L)
+  for (output in c("embedding", "result")) {
+    set.seed(7)
+    expect_error(
+      suppressWarnings(ltsa(
+        X,
+        nn_method = "exact",
+        eig_method = "shift_invert",
+        eig_k = 12L,
+        ncv = 13L,
+        maxitr = 20L,
+        output = output
+      )),
+      "RSpectra failed to converge enough LTSA candidate vectors"
+    )
+  }
+})
+
 test_that("public iterative LTSA honors explicit eig_k", {
-  methods <- c("rspectra", "irlba", "svdr")
+  methods <- c("rspectra", "shift_invert", "irlba", "svdr")
 
   for (method in methods) {
     set.seed(17)
@@ -423,10 +443,11 @@ test_that("public iterative LTSA honors explicit eig_k", {
     )
 
     expect_identical(result$eigen$method, method)
-    expect_identical(result$eigen$backend$name, method)
+    expected_backend <- if (method == "shift_invert") "rspectra" else method
+    expect_identical(result$eigen$backend$name, expected_backend)
     expect_identical(result$eigen$eig_k, 4L)
     backend <- result$eigen$backend
-    if (method == "rspectra") {
+    if (expected_backend == "rspectra") {
       expect_true(backend$convergence_known)
       expect_identical(backend$nconv, 4L)
       expect_gt(backend$niter, 0L)

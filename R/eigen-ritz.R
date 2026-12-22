@@ -310,6 +310,16 @@ diagnose_ritz <- function(
   )
 }
 
+rspectra_controls <- c("tol", "maxitr", "ncv")
+eigen_method_controls <- list(
+  auto = c("dense_n", "dense_fraction"),
+  rspectra = c(rspectra_controls, "shift_eps"),
+  shift_invert = rspectra_controls,
+  irlba = c("tol", "maxit", "reorth", "shift_eps"),
+  svdr = c("tol", "it", "extra", "shift_eps"),
+  eig = character()
+)
+
 validate_eigen_controls <- function(args, eig_method, output) {
   if (is.null(args)) {
     args <- list()
@@ -352,17 +362,7 @@ validate_eigen_controls <- function(args, eig_method, output) {
   }
 
   diagnostic_names <- c("resid_tol", "gap_tol")
-  method_names <- list(
-    auto = c("dense_n", "dense_fraction"),
-    rspectra = c("tol", "maxitr", "ncv", "shift_eps"),
-    irlba = c("tol", "maxit", "reorth", "shift_eps"),
-    svdr = c("tol", "it", "extra", "shift_eps"),
-    eig = character()
-  )
-  supported_names <- unique(c(
-    diagnostic_names,
-    method_names[[eig_method]]
-  ))
+  supported_names <- c(diagnostic_names, eigen_method_controls[[eig_method]])
   unsupported_names <- setdiff(arg_names, supported_names)
   if (length(unsupported_names) > 0L) {
     stop(
@@ -436,6 +436,13 @@ run_eigenanalysis <- function(
     rspectra = {
       report_progress("Calling rspectra", verbose = verbose)
       rspectra_candidate_provider
+    },
+    shift_invert = {
+      report_progress(
+        "Calling RSpectra in shift-invert mode",
+        verbose = verbose
+      )
+      function(...) rspectra_candidate_provider(..., shift_invert = TRUE)
     },
     irlba = {
       report_progress("Calling irlba", verbose = verbose)

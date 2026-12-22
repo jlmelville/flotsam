@@ -488,6 +488,10 @@ test_that("public eigen control names are validated before eigenanalysis", {
     do.call(ltsa, c(base_args, list(eig_method = "eig", shift_eps = 1e-6))),
     '^Argument `shift_eps` is not supported for eig_method = "eig"$'
   )
+  expect_error(
+    do.call(ltsa, c(base_args, list(eig_method = "shift_invert", sigma = 0))),
+    '^Argument `sigma` is not supported for eig_method = "shift_invert"$'
+  )
 
   expect_error(
     do.call(
@@ -585,6 +589,7 @@ test_that("every eigen control belongs only to its selected mode", {
       "resid_tol",
       "gap_tol"
     ),
+    shift_invert = c("tol", "maxitr", "ncv", "resid_tol", "gap_tol"),
     irlba = c("tol", "maxit", "reorth", "shift_eps", "resid_tol", "gap_tol"),
     svdr = c("tol", "it", "extra", "shift_eps", "resid_tol", "gap_tol"),
     eig = c("resid_tol", "gap_tol")
@@ -768,7 +773,7 @@ test_that("backend-specific arguments pass to the explicit iterative backend", {
   }
 })
 
-test_that("shift_eps is accepted by every explicit iterative backend", {
+test_that("shift_eps applies only to methods using a positive shift", {
   base_args <- list(
     X = iris[1:10, ],
     nn_method = "exact",
@@ -779,6 +784,10 @@ test_that("shift_eps is accepted by every explicit iterative backend", {
     shift_eps = 1e-6
   )
 
+  expect_error(
+    do.call(ltsa, c(base_args, list(eig_method = "shift_invert"))),
+    '^Argument `shift_eps` is not supported for eig_method = "shift_invert"$'
+  )
   for (method in c("rspectra", "irlba", "svdr")) {
     result <- expect_silent(
       do.call(ltsa, c(base_args, list(eig_method = method)))

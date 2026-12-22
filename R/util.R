@@ -121,7 +121,7 @@ validate_arguments <- function(
 
   eig_method <- check_choice(
     eig_method,
-    c("auto", "rspectra", "irlba", "svdr", "eig", "eigen"),
+    c(names(eigen_method_controls), "eigen"),
     "eig_method"
   )
   if (eig_method == "eigen") {

@@ -128,9 +128,13 @@
 #'    * `"auto"` Use dense [base::eigen()] when `n <= dense_n` or
 #'      `eig_k >= dense_fraction * n`, and otherwise use
 #'      [RSpectra::eigs_sym()]. This is the default.
-#'    * `"rspectra"` Always use [RSpectra::eigs_sym()]. This method can
-#'      report hard backend convergence failures through RSpectra's `nconv`
-#'      metadata.
+#'    * `"rspectra"` Use [RSpectra::eigs_sym()] on a shifted matrix, as
+#'      when `"auto"` selects RSpectra.
+#'    * `"shift_invert"` Use RSpectra in shift-invert mode to target
+#'      eigenvalues near zero. This can be faster and recover directions
+#'      that ordinary iteration misses. The sparse factorization can also
+#'      take much longer or exhaust available memory, depending on how the
+#'      neighborhoods connect. Only an explicit request uses this method.
 #'    * `"irlba"` Use [irlba::irlba()] as an alternative iterative solver.
 #'    * `"svdr"` Use the experimental randomized [irlba::svdr()] route.
 #'      Check residuals carefully, as it can miss the requested accuracy.
@@ -203,7 +207,7 @@
 #'
 #' Backend controls for explicit iterative methods:
 #'
-#' * `"rspectra"`: `tol`, `maxitr`, and `ncv`. See
+#' * `"rspectra"` and `"shift_invert"` accept `tol`, `maxitr`, and `ncv`. See
 #'   \link[RSpectra:eigs_sym]{RSpectra::eigs_sym()} for their meanings. The
 #'   default `tol` is `1e-8` both here and when `"auto"` selects RSpectra.
 #'   To try a tighter tolerance, use `eig_method = "rspectra", tol = 1e-10`.
@@ -222,13 +226,16 @@
 #' selection.
 #' Dense `"eig"`/`"eigen"` accepts only these diagnostic controls.
 #'
-#' `shift_eps` controls the positive shift margin used by iterative methods and
-#' defaults to `1e-6`. It is accepted only with an explicit iterative method.
-#' Backend controls are accepted only with their explicit backend. The
-#' requested policy or canonical method is stored in `eigen$method`
+#' `shift_eps` controls the positive shift margin for `"rspectra"`,
+#' `"irlba"`, and `"svdr"` and defaults to `1e-6`. The `"shift_invert"`
+#' method sets its own small negative shift. If factorization fails or
+#' too few vectors converge, the call stops without trying another method.
+#'
+#' The requested policy or canonical method is stored in `eigen$method`
 #' (`"eigen"` becomes `"eig"`), while `eigen$backend$name` identifies the
 #' backend actually used (`"dense_eigen"`, `"rspectra"`, `"irlba"`, or
-#' `"svdr"`). `output = "B"` does not accept eigenanalysis controls in `...`.
+#' `"svdr"`). For `"shift_invert"` the backend is `"rspectra"`.
+#' `output = "B"` does not accept eigenanalysis controls in `...`.
 #'
 #' @return With `output = "embedding"`, an `n` by `ndim` embedding matrix. With
 #'   `output = "B"`, the raw LTSA alignment matrix when `normalize = FALSE`, or
@@ -278,6 +285,17 @@
 #' iris_result$eigen$method
 #' iris_result$eigen$backend$name
 #' iris_result$eigen$diagnostics
+#'
+#' # Compare shift-invert on the same neighborhoods.
+#' inverse_fit <- ltsa(
+#'   small_iris,
+#'   nn_method = iris_result$nn_idx,
+#'   eig_method = "shift_invert",
+#'   eig_k = 8,
+#'   output = "result"
+#' )
+#' inverse_fit$eigen$status
+#'
 #' normalized <- ltsa(
 #'   small_iris,
 #'   nn_method = iris_result$nn_idx,

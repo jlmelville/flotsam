@@ -61,6 +61,21 @@ test_that("a missed affine direction cannot silently pass as a good fit", {
       } else {
         expect_same_subspace(s * fit$embedding, s * reference, tolerance = 1e-4)
       }
+
+      # On the exact plane the constant and both affine modes have zero energy.
+      inverse <- ltsa(
+        plane + sigma * noise,
+        nn_method = graph,
+        normalize = normalize,
+        eig_method = "shift_invert",
+        output = "result"
+      )
+      expect_false(inverse$eigen$status == "invalid")
+      expect_same_subspace(
+        s * inverse$embedding,
+        s * reference,
+        tolerance = 1e-4
+      )
     }
   }
 })
@@ -347,7 +362,15 @@ test_that("displayed and retained messages name their diagnostic scope", {
 })
 
 test_that("all eigensolver routes return the retained public block", {
-  methods <- c("auto", "rspectra", "irlba", "svdr", "eig", "eigen")
+  methods <- c(
+    "auto",
+    "rspectra",
+    "shift_invert",
+    "irlba",
+    "svdr",
+    "eig",
+    "eigen"
+  )
   X <- spectral_contract_fixture()
 
   for (method in methods) {

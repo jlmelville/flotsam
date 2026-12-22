@@ -53,33 +53,41 @@ auto_candidate_provider <- function(
   )
 }
 
-# RSpectra uses a shifted largest-algebraic formulation and treats nconv as a
-# hard convergence gate before shared LTSA postprocessing sees the candidates.
+# Both RSpectra modes score the candidates on the original operator.
 rspectra_candidate_provider <- function(
   B,
   eig_k,
   ...,
   verbose = FALSE,
-  shift_eps = 1e-6
+  shift_eps = 1e-6,
+  shift_invert = FALSE
 ) {
   varargs <- list(...)
-  n <- ncol(B)
-
   report_progress("Finding largest eigenvalue", verbose = verbose)
   lambda_max <- rspectra_lambda_max_probe(B, varargs)
-  shift <- lambda_max + shift_margin(lambda_max, shift_eps)
-  shifted_operator <- shift_for_smallest(B, shift)
+  opts <- merge_named_lists(rspectra_options(eig_k, ncol(B)), varargs)
+  if (shift_invert) {
+    # Target the modes nearest zero without factorizing the singular B itself.
+    report_progress("Solving with shift-invert", verbose = verbose)
+    res <- RSpectra::eigs_sym(
+      B,
+      k = eig_k,
+      which = "LM",
+      sigma = -1e-8 * lambda_max,
+      opts = opts
+    )
+  } else {
+    shift <- lambda_max + shift_margin(lambda_max, shift_eps)
+    shifted_operator <- shift_for_smallest(B, shift)
+    report_progress("Decomposing shifted matrix", verbose = verbose)
+    res <- RSpectra::eigs_sym(
+      shifted_operator,
+      k = eig_k,
+      which = "LA",
+      opts = opts
+    )
+  }
 
-  report_progress("Decomposing shifted matrix", verbose = verbose)
-  opts <- rspectra_options(eig_k = eig_k, n = n)
-  opts <- merge_named_lists(opts, varargs)
-  args <- list(
-    A = shifted_operator,
-    k = eig_k,
-    which = "LA",
-    opts = opts
-  )
-  res <- do.call(RSpectra::eigs_sym, args)
   nconv <- res$nconv %||% NA_integer_
   if (!is.na(nconv) && nconv < eig_k) {
     stop(
