@@ -97,14 +97,12 @@ struct GramLocalWeightsWorkspace {
 std::size_t checked_triplet_count(std::size_t n_obs, std::size_t n_nbrs,
                                   const char *name);
 
-int checked_zero_based_neighbor_index(int idx, std::size_t n_obs);
-
 void checked_append_output(SparseComponents &out, CompactEntry entry);
-
-void checked_ndim(int ndim);
 
 int checked_lapack_dim(std::size_t value, const char *name);
 
+// R supplies one validated neighborhood per observation, transposed so each
+// neighborhood is contiguous. Native assembly only changes the index base.
 template <typename Indices>
 void fill_flat_neighbors_zero_based(const Indices &indices, std::size_t offset,
                                     std::vector<int> &out) {

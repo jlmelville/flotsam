@@ -1,17 +1,93 @@
-resolve_neighbor_input <- function(nn_method) {
-  if (methods::is(nn_method, "sparseMatrix")) {
-    return(list(nn_method = "nnd", nn_idx = sparse_neighbor_indices(nn_method)))
+resolve_neighbor_input <- function(nn_method, n_obs, include_self) {
+  sparse <- methods::is(nn_method, "sparseMatrix")
+  if (sparse) {
+    nn_idx <- sparse_neighbor_indices(nn_method)
+  } else if (is.matrix(nn_method)) {
+    nn_idx <- nn_method
+  } else if (is.list(nn_method) && is.matrix(nn_method$idx)) {
+    nn_idx <- nn_method$idx
+  } else {
+    method <- check_choice(nn_method, c("exact", "nnd"), "nn_method")
+    return(list(nn_method = method, nn_idx = NULL))
   }
 
-  if (is.matrix(nn_method)) {
-    return(list(nn_method = "nnd", nn_idx = nn_method))
+  if (!sparse && !is.numeric(nn_idx)) {
+    stop(
+      "Precomputed nearest-neighbor graph must be a numeric matrix",
+      call. = FALSE
+    )
+  }
+  # Check the same values that will be transposed for native assembly.
+  if (is.object(nn_idx)) {
+    nn_idx <- unclass(nn_idx)
+  }
+  if (nrow(nn_idx) != n_obs) {
+    stop(
+      "Precomputed nearest-neighbor graph must have one row per observation in X",
+      call. = FALSE
+    )
+  }
+  # Sparse conversion already produced unique in-range indices with self first.
+  if (!sparse) {
+    validate_neighbor_indices(nn_idx, n_obs, include_self)
+  }
+  storage.mode(nn_idx) <- "integer"
+  list(nn_method = NULL, nn_idx = nn_idx)
+}
+
+validate_neighbor_indices <- function(nn_idx, n_obs, include_self) {
+  if (ncol(nn_idx) < 1L) {
+    stop(
+      "Precomputed nearest-neighbor graph must have at least one column",
+      call. = FALSE
+    )
+  }
+  if (!all(is.finite(nn_idx))) {
+    stop(
+      "Precomputed nearest-neighbor graph must contain only finite whole-number indices",
+      call. = FALSE
+    )
+  }
+  if (!is.integer(nn_idx) && any(nn_idx != floor(nn_idx))) {
+    stop(
+      "Precomputed nearest-neighbor graph must contain only whole-number indices",
+      call. = FALSE
+    )
+  }
+  if (any(nn_idx < 1 | nn_idx > n_obs)) {
+    stop(
+      "Precomputed nearest-neighbor graph indices must be between 1 and nrow(X)",
+      call. = FALSE
+    )
   }
 
-  if (is.list(nn_method) && is.matrix(nn_method$idx)) {
-    return(list(nn_method = "nnd", nn_idx = nn_method$idx))
+  for (i in seq_len(n_obs)) {
+    idx <- nn_idx[i, ]
+    if (anyDuplicated(idx)) {
+      stop(
+        "Precomputed nearest-neighbor graph row ",
+        i,
+        " contains duplicate indices",
+        call. = FALSE
+      )
+    }
+    if (include_self && !any(idx == i)) {
+      stop(
+        "Each precomputed nearest-neighbor graph row must contain its own row ",
+        "index when include_self is TRUE (row ",
+        i,
+        ")",
+        call. = FALSE
+      )
+    }
   }
-
-  list(nn_method = nn_method, nn_idx = NULL)
+  if (!include_self && !all(nn_idx[, 1L] == seq_len(n_obs))) {
+    stop(
+      "The first column of the precomputed nearest-neighbor graph must ",
+      "contain row self indices when include_self is FALSE",
+      call. = FALSE
+    )
+  }
 }
 
 # Based on the implementation proposed by David Oliver in #26.
@@ -114,6 +190,11 @@ prepare_neighbors <- function(
   start <- proc.time()[["elapsed"]]
   nn <- do.call(nn_fun, nn_args)
   elapsed <- proc.time()[["elapsed"]] - start
+  if (
+    !identical(nrow(nn$idx), nrow(X)) || !identical(dim(nn$idx), dim(nn$dist))
+  ) {
+    stop("Computed nearest-neighbor dimensions do not match X", call. = FALSE)
+  }
   nn_idx <- canonicalize_computed_neighbors(
     nn_idx = nn$idx,
     nn_dist = nn$dist,

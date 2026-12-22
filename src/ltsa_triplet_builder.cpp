@@ -24,11 +24,8 @@ TripletAssemblyBuilder::TripletAssemblyBuilder(
       cpp11::check_user_interrupt();
     }
     std::size_t offset = obs * n_neighbors_;
-    for (std::size_t local = 0; local < n_neighbors_; local++) {
-      const int idx = checked_zero_based_neighbor_index(
-          transposed_neighbor_indices[offset + local], n_obs_);
-      neighbor_indices[local] = idx;
-    }
+    fill_flat_neighbors_zero_based(transposed_neighbor_indices, offset,
+                                   neighbor_indices);
 
     for (std::size_t local_col = 0; local_col < n_neighbors_; local_col++) {
       for (std::size_t local_row = 0; local_row <= local_col; local_row++) {

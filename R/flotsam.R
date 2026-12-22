@@ -328,19 +328,12 @@ ltsa <-
   ) {
     output <- match.arg(output)
     X <- prepare_input_matrix(X)
-    neighbor_args <- resolve_neighbor_input(
-      nn_method = nn_method
-    )
-    nn_method <- neighbor_args$nn_method
-    nn_idx <- neighbor_args$nn_idx
-
     validated <- validate_arguments(
       X = X,
       n_neighbors = n_neighbors,
       ndim = ndim,
       spectral_dim = spectral_dim,
       nn_method = nn_method,
-      nn_idx = nn_idx,
       eig_method = eig_method,
       eig_k = eig_k,
       output = output,

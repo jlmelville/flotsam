@@ -55,6 +55,9 @@ prepare_input_matrix <- function(X) {
   if (!is.numeric(m)) {
     stop("X must contain numeric values", call. = FALSE)
   }
+  if (is.object(m)) {
+    m <- unclass(m)
+  }
   storage.mode(m) <- "double"
   m
 }
@@ -65,7 +68,6 @@ validate_arguments <- function(
   ndim,
   spectral_dim,
   nn_method,
-  nn_idx,
   eig_method,
   eig_k,
   output,
@@ -82,6 +84,10 @@ validate_arguments <- function(
   }
   if (nrow(X) < 2) {
     stop("X must contain at least two observations", call. = FALSE)
+  }
+  # A dgCMatrix needs one more column pointer than observations.
+  if (nrow(X) >= .Machine$integer.max) {
+    stop("Too many observations for a dgCMatrix", call. = FALSE)
   }
   if (ncol(X) < 1) {
     stop("X must contain at least one column", call. = FALSE)
@@ -113,11 +119,6 @@ validate_arguments <- function(
   include_nn <- check_scalar_logical(include_nn, "include_nn")
   verbose <- check_scalar_logical(verbose, "verbose")
 
-  nn_method <- check_choice(
-    nn_method,
-    c("exact", "nnd"),
-    "nn_method"
-  )
   eig_method <- check_choice(
     eig_method,
     c("auto", "rspectra", "irlba", "svdr", "eig", "eigen"),
@@ -144,35 +145,31 @@ validate_arguments <- function(
     n = nrow(X)
   )
 
+  neighbors <- resolve_neighbor_input(nn_method, nrow(X), include_self)
+  nn_idx <- neighbors$nn_idx
+  self_column <- as.integer(!include_self)
+  max_neighbors <- nrow(X) - self_column
   if (is.null(nn_idx)) {
-    if (is.null(n_neighbors)) {
-      max_neighbors <- if (include_self) nrow(X) else nrow(X) - 1L
-      n_neighbors <- min(15L, max_neighbors)
-    }
+    n_neighbors <- n_neighbors %||% min(15L, max_neighbors)
   } else {
-    nn <- validate_precomputed_neighbors(
-      nn_idx = nn_idx,
-      n_obs = nrow(X),
-      n_neighbors = n_neighbors,
-      include_self = include_self
-    )
-    nn_idx <- nn$nn_idx
-    n_neighbors <- nn$n_neighbors
+    width <- ncol(nn_idx) - self_column
+    if (!is.null(n_neighbors) && n_neighbors != width) {
+      stop(
+        "Precomputed neighborhood size must match n_neighbors and include_self",
+        call. = FALSE
+      )
+    }
+    n_neighbors <- width
   }
 
-  validate_neighbor_count(
-    n_neighbors = n_neighbors,
-    ndim = ndim,
-    n_obs = nrow(X),
-    include_self = include_self
-  )
+  validate_neighbor_count(n_neighbors, ndim, max_neighbors)
 
   list(
     n_neighbors = n_neighbors,
     nn_idx = nn_idx,
     ndim = ndim,
     spectral_dim = spectral_dim,
-    nn_method = nn_method,
+    nn_method = neighbors$nn_method,
     eig_method = eig_method,
     eig_k = eig_k,
     output = output,
@@ -186,12 +183,7 @@ validate_arguments <- function(
   )
 }
 
-validate_neighbor_count <- function(
-  n_neighbors,
-  ndim,
-  n_obs,
-  include_self
-) {
+validate_neighbor_count <- function(n_neighbors, ndim, max_neighbors) {
   if (n_neighbors < ndim + 2) {
     stop(
       "n_neighbors must be at least ndim + 2 to leave at least one local ",
@@ -200,7 +192,6 @@ validate_neighbor_count <- function(
     )
   }
 
-  max_neighbors <- if (include_self) n_obs else n_obs - 1L
   if (n_neighbors > max_neighbors) {
     stop(
       "n_neighbors is too large for the number of observations",
@@ -209,100 +200,6 @@ validate_neighbor_count <- function(
   }
 
   invisible(n_neighbors)
-}
-
-validate_precomputed_neighbors <- function(
-  nn_idx,
-  n_obs,
-  n_neighbors,
-  include_self
-) {
-  if (!is.matrix(nn_idx)) {
-    stop(
-      "Precomputed nearest-neighbor graph must be a numeric matrix",
-      call. = FALSE
-    )
-  }
-  if (!is.numeric(nn_idx)) {
-    stop(
-      "Precomputed nearest-neighbor graph must be a numeric matrix",
-      call. = FALSE
-    )
-  }
-  if (nrow(nn_idx) != n_obs) {
-    stop(
-      "Precomputed nearest-neighbor graph must have one row per observation in X",
-      call. = FALSE
-    )
-  }
-  if (ncol(nn_idx) < 1L) {
-    stop(
-      "Precomputed nearest-neighbor graph must have at least one column",
-      call. = FALSE
-    )
-  }
-  if (!all(is.finite(nn_idx))) {
-    stop(
-      "Precomputed nearest-neighbor graph must contain only finite whole-number indices",
-      call. = FALSE
-    )
-  }
-  if (!is.integer(nn_idx) && any(nn_idx != floor(nn_idx))) {
-    stop(
-      "Precomputed nearest-neighbor graph must contain only whole-number indices",
-      call. = FALSE
-    )
-  }
-  if (any(nn_idx < 1 | nn_idx > n_obs)) {
-    stop(
-      "Precomputed nearest-neighbor graph indices must be between 1 and nrow(X)",
-      call. = FALSE
-    )
-  }
-
-  inferred_n_neighbors <- if (include_self) ncol(nn_idx) else ncol(nn_idx) - 1L
-  if (is.null(n_neighbors)) {
-    n_neighbors <- as.integer(inferred_n_neighbors)
-  }
-
-  expected_ncol <- if (include_self) n_neighbors else n_neighbors + 1L
-  if (ncol(nn_idx) != expected_ncol) {
-    stop(
-      "Precomputed neighborhood size must match n_neighbors and include_self",
-      call. = FALSE
-    )
-  }
-
-  for (i in seq_len(n_obs)) {
-    idx <- nn_idx[i, ]
-    if (anyDuplicated(idx)) {
-      stop(
-        "Precomputed nearest-neighbor graph row ",
-        i,
-        " contains duplicate indices",
-        call. = FALSE
-      )
-    }
-    if (include_self && !any(idx == i)) {
-      stop(
-        "Each precomputed nearest-neighbor graph row must contain its own row ",
-        "index when include_self is TRUE (row ",
-        i,
-        ")",
-        call. = FALSE
-      )
-    }
-  }
-  if (!include_self && !all(nn_idx[, 1L] == seq_len(n_obs))) {
-    stop(
-      "The first column of the precomputed nearest-neighbor graph must ",
-      "contain row self indices when include_self is FALSE",
-      call. = FALSE
-    )
-  }
-
-  storage.mode(nn_idx) <- "integer"
-  list(nn_idx = nn_idx, n_neighbors = as.integer(n_neighbors))
 }
 
 check_whole_number <- function(x, name, min = 0) {

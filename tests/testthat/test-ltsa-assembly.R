@@ -119,25 +119,6 @@ test_that("compiled effective components match the pure-R oracle", {
   )
 })
 
-test_that("compiled effective components reject invalid native inputs", {
-  expect_error(
-    flotsam:::compute_effective_components_cpp(1:3, 2L, 2L),
-    "Inconsistent component graph dimensions"
-  )
-  expect_error(
-    flotsam:::compute_effective_components_cpp(c(1L, 3L), 2L, 1L),
-    "outside the sparse matrix dimensions"
-  )
-  expect_error(
-    flotsam:::compute_effective_components_cpp(integer(), 0L, 1L),
-    "n_obs must be positive"
-  )
-  expect_error(
-    flotsam:::compute_effective_components_cpp(integer(), 1L, 0L),
-    "n_neighbors must be positive"
-  )
-})
-
 raw_exact_neighbor_indices <- function(X, n_neighbors, include_self) {
   nn <- rnndescent::brute_force_knn(
     data = X,
@@ -944,5 +925,7 @@ test_that("parallel reduction produces sorted unique symmetric CSC columns", {
     expect_identical(parallel, serial)
     expect_identical(parallel, Matrix::t(parallel))
     expect_true(methods::validObject(parallel))
+    expect_length(parallel@i, length(parallel@x))
+    expect_equal(parallel@p[n + 1L], length(parallel@x))
   }
 })

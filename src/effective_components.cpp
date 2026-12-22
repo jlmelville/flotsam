@@ -53,21 +53,8 @@ private:
 [[cpp11::register]] cpp11::list compute_effective_components_cpp(
     const cpp11::integers &transposed_neighbor_indices, int n_obs,
     int n_neighbors) {
-  if (n_obs < 1) {
-    cpp11::stop("n_obs must be positive");
-  }
-  if (n_neighbors < 1) {
-    cpp11::stop("n_neighbors must be positive");
-  }
-
   const std::size_t n_obs_size = static_cast<std::size_t>(n_obs);
   const std::size_t n_neighbors_size = static_cast<std::size_t>(n_neighbors);
-  const std::size_t expected_size = checked_size_mul(
-      n_obs_size, n_neighbors_size, "Too many component graph indices");
-  if (static_cast<std::size_t>(transposed_neighbor_indices.size()) !=
-      expected_size) {
-    cpp11::stop("Inconsistent component graph dimensions");
-  }
 
   EffectiveComponentSet components(n_obs_size);
   const int *indices = INTEGER(transposed_neighbor_indices.data());
@@ -76,11 +63,9 @@ private:
       cpp11::check_user_interrupt();
     }
     const std::size_t offset = obs * n_neighbors_size;
-    const int representative =
-        checked_zero_based_neighbor_index(indices[offset], n_obs_size);
+    const int representative = indices[offset] - 1;
     for (std::size_t local = 1; local < n_neighbors_size; local++) {
-      const int neighbor = checked_zero_based_neighbor_index(
-          indices[offset + local], n_obs_size);
+      const int neighbor = indices[offset + local] - 1;
       components.unite(representative, neighbor);
     }
   }

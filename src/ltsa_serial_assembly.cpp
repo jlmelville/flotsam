@@ -4,26 +4,7 @@
 assemble_local_weights(const cpp11::doubles_matrix<> &x,
                        const cpp11::integers &transposed_neighbor_indices,
                        std::size_t n_neighbors, int ndim) {
-  checked_ndim(ndim);
-  if (transposed_neighbor_indices.size() == 0 || n_neighbors == 0) {
-    cpp11::stop("Value neighborhoods must not be empty");
-  }
-  if (transposed_neighbor_indices.size() % n_neighbors != 0) {
-    cpp11::stop("Inconsistent value neighborhood dimensions");
-  }
-
-  std::size_t n_obs = transposed_neighbor_indices.size() / n_neighbors;
-  if (static_cast<std::size_t>(x.nrow()) != n_obs) {
-    cpp11::stop("Inconsistent input and neighborhood dimensions");
-  }
-  if (x.ncol() == 0) {
-    cpp11::stop("X must contain at least one column");
-  }
-
-  if (n_obs >= CSC_INT_MAX) {
-    cpp11::stop("Too many observations for a dgCMatrix");
-  }
-
+  const auto n_obs = static_cast<std::size_t>(x.nrow());
   TripletAssemblyBuilder builder(transposed_neighbor_indices, n_neighbors,
                                  n_obs);
 

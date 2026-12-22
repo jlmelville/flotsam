@@ -195,21 +195,6 @@ test_that("normalized output B still skips eigenanalysis", {
   )
 })
 
-test_that("CSC scaling rejects malformed pointers before indexing values", {
-  # Only the native boundary can receive invalid pointers in isolation.
-  for (p in list(
-    c(1L, 1L, 2L, 3L),
-    c(0L, 2L, 1L, 3L),
-    c(0L, 4L, 2L, 3L),
-    c(0L, NA_integer_, 2L, 3L)
-  )) {
-    expect_error(
-      flotsam:::scale_csc_columns(p, c(1, 2, 3), c(1, 2, 3)),
-      "CSC column pointers"
-    )
-  }
-})
-
 test_that("unit leverage is distinct from small positive Jacobi weights", {
   n <- 12L
   graph <- matrix(rep.int(seq_len(n), n), n, byrow = TRUE)

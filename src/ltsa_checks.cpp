@@ -12,13 +12,6 @@ std::size_t checked_triplet_count(std::size_t n_obs, std::size_t n_nbrs,
   return n_obs * n_nbrs * n_nbrs;
 }
 
-int checked_zero_based_neighbor_index(int idx, std::size_t n_obs) {
-  if (idx < 1 || static_cast<std::size_t>(idx) > n_obs) {
-    cpp11::stop("Neighborhood index is outside the sparse matrix dimensions");
-  }
-  return idx - 1;
-}
-
 void checked_append_output(SparseComponents &out, CompactEntry entry) {
   const auto max_slots =
       std::min({CSC_INT_MAX, out.i.max_size(), out.x.max_size()});
@@ -27,12 +20,6 @@ void checked_append_output(SparseComponents &out, CompactEntry entry) {
   }
   out.i.push_back(entry.row);
   out.x.push_back(entry.value);
-}
-
-void checked_ndim(int ndim) {
-  if (ndim < 1) {
-    cpp11::stop("ndim must be positive");
-  }
 }
 
 int checked_lapack_dim(std::size_t value, const char *name) {

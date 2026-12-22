@@ -451,6 +451,18 @@ test_that("precomputed neighbor graph validation rejects invalid graphs", {
     n_neighbors = 4L,
     include_self = FALSE
   )
+  # Compare with the supplied width without adding one to the requested count.
+  expect_error(
+    ltsa(
+      X,
+      n_neighbors = .Machine$integer.max,
+      nn_method = nn_idx_no_self,
+      include_self = FALSE,
+      output = "B"
+    ),
+    "neighborhood size must match n_neighbors"
+  )
+
   bad <- nn_idx_no_self
   bad[2L, 1L] <- 1L
   expect_error(

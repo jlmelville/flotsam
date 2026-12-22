@@ -117,11 +117,7 @@ TriangularSlotPlan assign_triangular_two_pass_slots_flat(const int *value_ptr,
     }
     const std::size_t offset = obs * n_nbrs;
 
-    for (std::size_t local = 0; local < n_nbrs; local++) {
-      const int idx =
-          checked_zero_based_neighbor_index(value_ptr[offset + local], n_obs);
-      neighbor_indices[local] = idx;
-    }
+    fill_flat_neighbors_zero_based(value_ptr, offset, neighbor_indices);
 
     const std::size_t obs_tri_offset = obs * tri_count;
     for (std::size_t local_col = 0; local_col < n_nbrs; local_col++) {
@@ -391,29 +387,7 @@ std::vector<std::vector<CompactEntry>> assemble_triangular_columns(
     const cpp11::doubles_matrix<> &x,
     const cpp11::integers &transposed_neighbor_indices, std::size_t n_neighbors,
     int ndim, int requested_threads) {
-  checked_ndim(ndim);
-  if (requested_threads < 1) {
-    cpp11::stop("n_assembly_threads must be positive");
-  }
-  if (transposed_neighbor_indices.size() == 0 || n_neighbors == 0) {
-    cpp11::stop("Value neighborhoods must not be empty");
-  }
-  if (transposed_neighbor_indices.size() % n_neighbors != 0) {
-    cpp11::stop("Inconsistent value neighborhood dimensions");
-  }
-
-  const std::size_t n_obs = transposed_neighbor_indices.size() / n_neighbors;
-  if (static_cast<std::size_t>(x.nrow()) != n_obs) {
-    cpp11::stop("Inconsistent input and neighborhood dimensions");
-  }
-  if (x.ncol() == 0) {
-    cpp11::stop("X must contain at least one column");
-  }
-
-  if (n_obs >= CSC_INT_MAX) {
-    cpp11::stop("Too many observations for a dgCMatrix");
-  }
-
+  const auto n_obs = static_cast<std::size_t>(x.nrow());
   const int *value_ptr = INTEGER(transposed_neighbor_indices.data());
   const std::size_t requested_thread_count =
       static_cast<std::size_t>(requested_threads);
