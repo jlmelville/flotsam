@@ -489,10 +489,12 @@ eigenproblem.
 The default, `eig_method = "auto"`, uses dense
 [`base::eigen()`](https://rdrr.io/r/base/eigen.html) for small datasets
 or when we ask for a large fraction of the available eigenvectors.
-Otherwise it uses RSpectra. Explicit requests for `"rspectra"`,
-`"irlba"`, `"svdr"`, or dense `"eig"` always use the named method. If
-you want to check what happened, a detailed result records the requested
-method in `eigen$method` and the backend that actually ran in
+Otherwise it uses RSpectra. You can also request `"rspectra"`,
+`"shift_invert"`, `"irlba"`, `"svdr"`, or dense `"eig"` explicitly.
+Shift-invert uses RSpectra to target eigenvalues near zero. It can
+recover directions that ordinary iteration misses, but the factorization
+can take much more memory. For this choice a detailed result records
+`"shift_invert"` in `eigen$method` and `"rspectra"` in
 `eigen$backend$name`.
 
 There are also controls for convergence, the thresholds used by

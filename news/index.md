@@ -3,6 +3,12 @@
 ## flotsam (development version)
 
 - [`ltsa()`](https://jlmelville.github.io/flotsam/reference/ltsa.md) now
+  accepts `eig_method = "shift_invert"` to target eigenvalues near zero
+  with RSpectra. This can recover directions missed by ordinary
+  iteration, but the sparse factorization can take more time and memory.
+  The default solver choice is unchanged. Shift-invert runs only when
+  explicitly requested.
+- [`ltsa()`](https://jlmelville.github.io/flotsam/reference/ltsa.md) now
   uses `tol = 1e-8` when it calls RSpectra, including when
   `eig_method = "auto"`. The previous tolerance could miss a low-energy
   direction even when all requested vectors had converged. This could

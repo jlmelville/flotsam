@@ -81,8 +81,8 @@ data.frame(
   )
 )
 #>       scope  status boundary_gap max_scaled_residual
-#> 1 displayed warning   1.2355e-06          2.6092e-15
-#> 2  retained warning   2.9753e-05          2.8173e-15
+#> 1 displayed warning   1.2355e-06          2.6147e-15
+#> 2  retained warning   2.9753e-05          2.8178e-15
 
 diagnostic_fit$eigen$messages
 #> [1] "Weak Ritz boundary gap after the selected block: 1.235e-06 < 1e-04."
@@ -241,10 +241,10 @@ The exact solver outcome can vary with the software and platform. The
 example plots the coordinates; the reported R-squared values above also
 use the known latent coordinates of this generated surface.
 
-## Tune the Selected Backend, Not an Unspecified Route
+## Compare Solvers on the Same Graph
 
-If residuals or a hard backend failure point to solver accuracy, select
-the backend explicitly before passing its controls:
+If residuals or a convergence failure point to solver accuracy, you can
+try a tighter tolerance with RSpectra.
 
 ``` r
 
@@ -274,32 +274,80 @@ limit. Increasing `maxitr` can allow more vectors to converge, but even
 full convergence does not guarantee that the solver found the lowest
 modes. A wider request can help, as in the S-curve example.
 
-Backend-specific controls passed through `...` are deliberately curated:
+### When to Try Shift-Invert
 
-- `eig_method = "rspectra"`: `tol`, `maxitr`, and `ncv`;
-- `eig_method = "irlba"`: `tol`, `maxit`, and `reorth`; and
-- `eig_method = "svdr"`: `tol`, `it`, and `extra`.
+Use `eig_method = "shift_invert"` to target eigenvalues near zero with
+RSpectra. This can help if ordinary iteration stalls or misses a low
+mode. You can choose it on the first call. Here we reuse the saved
+neighborhoods so that only the solver changes.
 
-`resid_tol` and `gap_tol` change diagnostics, not the selected route.
-`dense_n` and `dense_fraction` apply only to `eig_method = "auto"`,
-while `shift_eps` applies only to an explicit iterative method. Unknown
-controls and controls for another backend are rejected.
+``` r
+
+set.seed(20260825)
+inverse_fit <- ltsa(
+  swiss_roll,
+  nn_method = diagnostic_fit$nn_idx,
+  spectral_dim = 4,
+  eig_method = "shift_invert",
+  eig_k = 16,
+  output = "result"
+)
+inverse_fit$eigen$status
+#> [1] "warning"
+agreement <- stats::cancor(
+  diagnostic_fit$embedding,
+  inverse_fit$embedding
+)$cor
+agreement
+#> [1] 1 1
+```
+
+Both canonical correlations are close to one, so the two fits agree on
+the plane even though the axes can change sign or rotate. The weak gap
+warning in `inverse_fit$eigen$messages` persists because the next mode
+is close in energy. Inspect the retained block before interpreting
+individual axes.
+
+Shift-invert can be much faster when the lowest eigenvalues are tightly
+clustered. It first factors the alignment operator with a small negative
+shift to avoid the known zero eigenvalue. Depending on how the
+neighborhoods connect, the factors can contain many more nonzero entries
+than the original matrix. The solve can then take longer or exhaust
+available memory, even when the alignment matrix itself fits
+comfortably.
+
+Choose shift-invert only if you can accept that cost. `"auto"` never
+selects it. If factorization fails or too few candidates converge, the
+call stops without retrying.
+
+### Solver Controls
+
+Select the method explicitly to pass these controls through `...`.
+
+- `"rspectra"` and `"shift_invert"` accept `tol`, `maxitr`, and `ncv`.
+- `"irlba"` accepts `tol`, `maxit`, and `reorth`.
+- `"svdr"` accepts `tol`, `it`, and `extra`.
+
+`resid_tol` and `gap_tol` set the diagnostic thresholds for every
+method. `dense_n` and `dense_fraction` apply only to `"auto"`. The
+positive shift margin `shift_eps` applies only to `"rspectra"`,
+`"irlba"`, and `"svdr"`. Shift-invert sets its own negative shift
+internally.
 
 For a small diagnostic case, `eig_method = "eig"` (or its `"eigen"`
 alias) computes the full dense eigensystem and provides a useful
 eigenvalue or eigenspace reference. It is too expensive for large
 datasets, and repeated eigenspaces still make individual eigenvectors
-non-unique. For larger problems start with RSpectra. You can also
-compare with `"irlba"`, but both iterative methods can miss low modes.
+non-unique. For larger problems you can also compare with `"irlba"`.
 Treat the randomized `"svdr"` route as experimental.
 
 ## Why `eig_k` Can Matter
 
-`flotsam` reflects the alignment operator as \mu I - B, turning the
-lowest directions of B into the largest algebraic directions requested
-from an iterative backend. This shifted-candidate approach was motivated
-by practical problems with clustered low eigenvalues and by a [Spectra
-discussion](https://github.com/yixuan/spectra/issues/126).
+With `"rspectra"`, `"irlba"`, and `"svdr"`, `flotsam` reflects the
+alignment operator as \mu I - B, turning the lowest directions of B into
+the largest directions of the shifted operator. This approach was
+motivated by practical problems with clustered low eigenvalues and by a
+[Spectra discussion](https://github.com/yixuan/spectra/issues/126).
 
 After the candidate solve, a Rayleigh–Ritz step removes the known
 constant direction and polishes the requested span. It can resolve mixed
@@ -319,10 +367,11 @@ this limited check cannot guarantee that every lower mode was found.
 With `eig_method = "auto"`, `flotsam` uses dense
 [`base::eigen()`](https://rdrr.io/r/base/eigen.html) when the input is
 small or the candidate request is a large fraction of the sample count;
-otherwise it uses RSpectra. `eigen$method` records the requested policy
-and `eigen$backend$name` records the backend that actually ran. Even on
-the dense route, `eig_k` bounds the candidate span passed to
-Rayleigh–Ritz.
+otherwise it uses ordinary RSpectra. `eigen$method` records the
+requested policy and `eigen$backend$name` records the backend that
+actually ran. For `inverse_fit` these are `"shift_invert"` and
+`"rspectra"`. Even on the dense route, `eig_k` bounds the candidate span
+passed to Rayleigh–Ritz.
 
 Use `output = "B"` to inspect the operator without running final
 eigenanalysis. With `normalize = FALSE` this returns the raw alignment

@@ -583,12 +583,14 @@ specified the alignment problem. <code>eig_method</code> chooses how to
 solve its eigenproblem.</p>
 <p>The default, <code>eig_method = "auto"</code>, uses dense
 <code><a href="https://rdrr.io/r/base/eigen.html" class="external-link">base::eigen()</a></code> for small datasets or when we ask for a large
-fraction of the available eigenvectors. Otherwise it uses RSpectra.
-Explicit requests for <code>"rspectra"</code>, <code>"irlba"</code>,
-<code>"svdr"</code>, or dense <code>"eig"</code> always use the named
-method. If you want to check what happened, a detailed result records
-the requested method in <code>eigen$method</code> and the backend that
-actually ran in <code>eigen$backend$name</code>.</p>
+fraction of the available eigenvectors. Otherwise it uses RSpectra. You
+can also request <code>"rspectra"</code>, <code>"shift_invert"</code>,
+<code>"irlba"</code>, <code>"svdr"</code>, or dense <code>"eig"</code>
+explicitly. Shift-invert uses RSpectra to target eigenvalues near zero.
+It can recover directions that ordinary iteration misses, but the
+factorization can take much more memory. For this choice a detailed
+result records <code>"shift_invert"</code> in <code>eigen$method</code>
+and <code>"rspectra"</code> in <code>eigen$backend$name</code>.</p>
 <p>There are also controls for convergence, the thresholds used by
 <code>"auto"</code>, and diagnostic tolerances. If you need to
 investigate those, <a href="numerical-diagnostics.html">Diagnosing
