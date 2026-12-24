@@ -9,7 +9,7 @@ dimensionality reduction."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">flotsam</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -38,7 +38,7 @@ dimensionality reduction."></head><body>
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>flotsam: Local Tangent Space Alignment</h1>
-      <small class="dont-index">Source: <a href="https://github.com/jlmelville/flotsam/blob/v0.1.0/R/flotsam-package.R" class="external-link"><code>R/flotsam-package.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/jlmelville/flotsam/blob/main/R/flotsam-package.R" class="external-link"><code>R/flotsam-package.R</code></a></small>
       <div class="d-none name"><code>flotsam-package.Rd</code></div>
     </div>
 
@@ -51,7 +51,9 @@ dimensionality reduction.</p>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>The main entry point is <code><a href="ltsa.html">ltsa()</a></code>. It accepts numeric matrices and data frames
-with observations in rows.</p>
+with observations in rows. For a two-dimensional map in input units,
+use <code><a href="orthogonal_ltsa.html">orthogonal_ltsa()</a></code> to refine a starting map by fitting local PCA
+scores.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

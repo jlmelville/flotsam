@@ -86,6 +86,12 @@ singular values as we would for PCA scores. That multiplication just
 rescales the local coordinate axes, but that scaling is absorbed into
 A_i.
 
+What if we want to keep the distances in the local PCA projections?
+Zhang and Zha also describe a version of LTSA that only allows
+rotations, reflections and translations of the charts. We’ll look at
+that in the article on [Orthogonal
+LTSA](https://jlmelville.github.io/flotsam/articles/orthogonal-ltsa.md).
+
 ## Measuring the misfit
 
 We now have N affine transformations to fit, one per neighborhood, with

@@ -7,7 +7,10 @@ dimensionality reduction.
 
 The main entry point is
 [`ltsa()`](https://jlmelville.github.io/flotsam/reference/ltsa.md). It
-accepts numeric matrices and data frames with observations in rows.
+accepts numeric matrices and data frames with observations in rows. For
+a two-dimensional map in input units, use
+[`orthogonal_ltsa()`](https://jlmelville.github.io/flotsam/reference/orthogonal_ltsa.md)
+to refine a starting map by fitting local PCA scores.
 
 ## See also
 

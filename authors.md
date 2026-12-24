@@ -9,15 +9,15 @@
 ## Citation
 
 Source:
-[`DESCRIPTION`](https://github.com/jlmelville/flotsam/blob/v0.1.0/DESCRIPTION)
+[`DESCRIPTION`](https://github.com/jlmelville/flotsam/blob/main/DESCRIPTION)
 
 Melville J (2026). *flotsam: Fast LOcal Tangent Space Alignment Method*.
-R package version 0.1.0, <https://jlmelville.github.io/flotsam/>.
+R package version 0.1.0.9000, <https://jlmelville.github.io/flotsam/>.
 
     @Manual{,
       title = {flotsam: Fast LOcal Tangent Space Alignment Method},
       author = {James Melville},
       year = {2026},
-      note = {R package version 0.1.0},
+      note = {R package version 0.1.0.9000},
       url = {https://jlmelville.github.io/flotsam/},
     }

@@ -1,5 +1,12 @@
 # Changelog
 
+## flotsam 0.1.0.9000
+
+- [`orthogonal_ltsa()`](https://jlmelville.github.io/flotsam/reference/orthogonal_ltsa.md)
+  fits a two-dimensional map using the orthogonal alignment in Zhang and
+  Zha’s Appendix A. Start from ordinary LTSA or supply coordinates with
+  `init`. Use `max_iter = 1` for a single update.
+
 ## flotsam 0.1.0
 
 This is the first GitHub release of flotsam.

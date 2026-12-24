@@ -21,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flotsam</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -63,7 +63,7 @@
       <h1>Local Tangent Space Alignment</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/jlmelville/flotsam/blob/v0.1.0/vignettes/articles/ltsa.Rmd" class="external-link"><code>vignettes/articles/ltsa.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/jlmelville/flotsam/blob/main/vignettes/articles/ltsa.Rmd" class="external-link"><code>vignettes/articles/ltsa.Rmd</code></a></small>
       <div class="d-none name"><code>ltsa.Rmd</code></div>
     </div>
 
@@ -158,6 +158,11 @@ allows for stretching and shearing, we can use <span class="math inline">U_i</sp
 columns by their singular values as we would for PCA scores. That
 multiplication just rescales the local coordinate axes, but that scaling
 is absorbed into <span class="math inline">A_i</span>.</p>
+<p>What if we want to keep the distances in the local PCA projections?
+Zhang and Zha also describe a version of LTSA that only allows
+rotations, reflections and translations of the charts. We’ll look at
+that in the article on <a href="orthogonal-ltsa.html">Orthogonal
+LTSA</a>.</p>
 </div>
 <div class="section level2">
 <h2 id="measuring-the-misfit">Measuring the misfit<a class="anchor" aria-label="anchor" href="#measuring-the-misfit"></a>

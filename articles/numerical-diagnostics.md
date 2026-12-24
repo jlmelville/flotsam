@@ -90,8 +90,8 @@ data.frame(
   )
 )
 #>       scope boundary_gap max_scaled_residual
-#> 1 displayed   1.2355e-06          2.6147e-15
-#> 2  retained   2.9753e-05          2.8178e-15
+#> 1 displayed   1.2355e-06          2.6092e-15
+#> 2  retained   2.9753e-05          2.8173e-15
 ```
 
 Here the selected scaled residuals are below the default diagnostic

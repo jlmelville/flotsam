@@ -148,6 +148,8 @@ LTSA. *IEEE transactions on cybernetics*, *48*(2), 742-753.
 
 - [`ltsa()`](https://jlmelville.github.io/flotsam/reference/ltsa.md) :
   Local Tangent Space Alignment
+- [`orthogonal_ltsa()`](https://jlmelville.github.io/flotsam/reference/orthogonal_ltsa.md)
+  : Fit a two-dimensional map by orthogonal LTSA
 
 # Articles
 
@@ -155,6 +157,8 @@ LTSA. *IEEE transactions on cybernetics*, *48*(2), 742-753.
 
 - [Local Tangent Space
   Alignment](https://jlmelville.github.io/flotsam/articles/ltsa.md):
+- [Orthogonal Local Tangent Space
+  Alignment](https://jlmelville.github.io/flotsam/articles/orthogonal-ltsa.md):
 - [Exploring LTSA spectral
   blocks](https://jlmelville.github.io/flotsam/articles/spectral-blocks.md):
 - [Jacobi-Normalized
