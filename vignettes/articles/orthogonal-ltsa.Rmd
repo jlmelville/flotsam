@@ -78,7 +78,7 @@ plot_arch <- function(maps) {
   cols <- hcl.colors(length(u), "viridis")[rank(u)]
   t <- seq(0, pi, length.out = 101)
   arc <- cbind(cos(t), sin(t))
-  outline <- rbind(2 * arc, arc[nrow(arc):1, ])
+  outline <- rbind(2 * arc, arc[rev(seq_len(nrow(arc))), ])
   for (label in names(maps)) {
     z <- align(maps[[label]])
     plot(
