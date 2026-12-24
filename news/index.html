@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flotsam</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -40,9 +40,9 @@
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="0.1.0.9000" id="flotsam-0109000">flotsam 0.1.0.9000<a class="anchor" aria-label="anchor" href="#flotsam-0109000"></a></h2>
+<h2 class="pkg-version" data-toc-text="0.2.0" id="flotsam-020">flotsam 0.2.0<a class="anchor" aria-label="anchor" href="#flotsam-020"></a></h2>
 <ul><li>
-<code><a href="../reference/orthogonal_ltsa.html">orthogonal_ltsa()</a></code> fits a two-dimensional map using the orthogonal alignment in Zhang and Zha’s Appendix A. Start from ordinary LTSA or supply coordinates with <code>init</code>. Use <code>max_iter = 1</code> for a single update.</li>
+<code><a href="../reference/orthogonal_ltsa.html">orthogonal_ltsa()</a></code> aligns local PCA projections without stretching or shearing them. The <a href="https://jlmelville.github.io/flotsam/articles/orthogonal-ltsa.html">bent arch example</a> shows how this can recover proportions lost in ordinary LTSA. By default, <code><a href="../reference/orthogonal_ltsa.html">orthogonal_ltsa()</a></code> refines the two-dimensional map from <code><a href="../reference/ltsa.html">ltsa()</a></code>. Use <code>init</code> to supply your own starting coordinates or <code>max_iter = 1</code> to try a single update.</li>
 </ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.0" id="flotsam-010">flotsam 0.1.0<a class="anchor" aria-label="anchor" href="#flotsam-010"></a></h2>

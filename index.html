@@ -12,8 +12,8 @@
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><link href="extra.css" rel="stylesheet">
 <script src="extra.js"></script><meta property="og:title" content="Fast LOcal Tangent Space Alignment Method">
-<meta name="description" content="Implements the Local Tangent Space Alignment (LTSA) method of Zhang and Zha (2004) &lt;doi:10.1137/S1064827502419154&gt; for nonlinear dimensionality reduction. Nearest-neighbor search and sparse eigensolvers are used to construct low-dimensional embeddings from local tangent space approximations.">
-<meta property="og:description" content="Implements the Local Tangent Space Alignment (LTSA) method of Zhang and Zha (2004) &lt;doi:10.1137/S1064827502419154&gt; for nonlinear dimensionality reduction. Nearest-neighbor search and sparse eigensolvers are used to construct low-dimensional embeddings from local tangent space approximations.">
+<meta name="description" content="Implements Local Tangent Space Alignment (LTSA) and its orthogonal variant for nonlinear dimensionality reduction, following Zhang and Zha (2004) &lt;doi:10.1137/S1064827502419154&gt;. LTSA uses nearest-neighbor search and sparse eigenanalysis to align local tangent spaces. Orthogonal LTSA iteratively fits a two-dimensional embedding in the units of the input data.">
+<meta property="og:description" content="Implements Local Tangent Space Alignment (LTSA) and its orthogonal variant for nonlinear dimensionality reduction, following Zhang and Zha (2004) &lt;doi:10.1137/S1064827502419154&gt;. LTSA uses nearest-neighbor search and sparse eigenanalysis to align local tangent spaces. Orthogonal LTSA iteratively fits a two-dimensional embedding in the units of the input data.">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -23,7 +23,7 @@
 
     <a class="navbar-brand me-2" href="index.html">flotsam</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">

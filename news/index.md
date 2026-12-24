@@ -1,11 +1,18 @@
 # Changelog
 
-## flotsam 0.1.0.9000
+## flotsam 0.2.0
 
 - [`orthogonal_ltsa()`](https://jlmelville.github.io/flotsam/reference/orthogonal_ltsa.md)
-  fits a two-dimensional map using the orthogonal alignment in Zhang and
-  Zha’s Appendix A. Start from ordinary LTSA or supply coordinates with
-  `init`. Use `max_iter = 1` for a single update.
+  aligns local PCA projections without stretching or shearing them. The
+  [bent arch
+  example](https://jlmelville.github.io/flotsam/articles/orthogonal-ltsa.html)
+  shows how this can recover proportions lost in ordinary LTSA. By
+  default,
+  [`orthogonal_ltsa()`](https://jlmelville.github.io/flotsam/reference/orthogonal_ltsa.md)
+  refines the two-dimensional map from
+  [`ltsa()`](https://jlmelville.github.io/flotsam/reference/ltsa.md).
+  Use `init` to supply your own starting coordinates or `max_iter = 1`
+  to try a single update.
 
 ## flotsam 0.1.0
 
