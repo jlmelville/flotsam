@@ -2,5 +2,6 @@
 
 S3method(print,ltsa_result)
 export(ltsa)
+export(orthogonal_ltsa)
 import(Matrix)
 useDynLib(flotsam, .registration = TRUE)

@@ -45,6 +45,22 @@ prepare_input_matrix <- function(X) {
   m
 }
 
+check_input_matrix <- function(X) {
+  if (!all(is.finite(X))) {
+    stop("X must contain only finite numeric values", call. = FALSE)
+  }
+  if (nrow(X) < 2) {
+    stop("X must contain at least two observations", call. = FALSE)
+  }
+  # A dgCMatrix needs one more column pointer than observations.
+  if (nrow(X) >= .Machine$integer.max) {
+    stop("Too many observations for a dgCMatrix", call. = FALSE)
+  }
+  if (ncol(X) < 1) {
+    stop("X must contain at least one column", call. = FALSE)
+  }
+}
+
 validate_arguments <- function(
   X,
   n_neighbors,
@@ -62,20 +78,7 @@ validate_arguments <- function(
   n_assembly_threads,
   verbose
 ) {
-  if (!all(is.finite(X))) {
-    stop("X must contain only finite numeric values", call. = FALSE)
-  }
-  if (nrow(X) < 2) {
-    stop("X must contain at least two observations", call. = FALSE)
-  }
-  # A dgCMatrix needs one more column pointer than observations.
-  if (nrow(X) >= .Machine$integer.max) {
-    stop("Too many observations for a dgCMatrix", call. = FALSE)
-  }
-  if (ncol(X) < 1) {
-    stop("X must contain at least one column", call. = FALSE)
-  }
-
+  check_input_matrix(X)
   ndim <- check_whole_number(ndim, "ndim", min = 1)
   spectral_dim <- check_whole_number(spectral_dim, "spectral_dim", min = 1)
   if (spectral_dim < ndim) {
@@ -87,16 +90,11 @@ validate_arguments <- function(
       call. = FALSE
     )
   }
-  if (!is.null(n_neighbors)) {
-    n_neighbors <- check_whole_number(n_neighbors, "n_neighbors", min = 1)
-  }
-  n_threads <- check_whole_number(n_threads, "n_threads", min = 0)
   n_assembly_threads <- check_whole_number(
     n_assembly_threads,
     "n_assembly_threads",
     min = 1
   )
-  include_self <- check_scalar_logical(include_self, "include_self")
   normalize <- check_scalar_logical(normalize, "normalize")
   include_B <- check_scalar_logical(include_B, "include_B")
   include_nn <- check_scalar_logical(include_nn, "include_nn")
@@ -128,10 +126,48 @@ validate_arguments <- function(
     n = nrow(X)
   )
 
-  neighbors <- resolve_neighbor_input(nn_method, nrow(X), include_self)
+  neighbors <- validate_neighborhood(
+    nrow(X),
+    n_neighbors,
+    ndim,
+    nn_method,
+    include_self,
+    n_threads
+  )
+  c(
+    neighbors,
+    list(
+      ndim = ndim,
+      spectral_dim = spectral_dim,
+      eig_method = eig_method,
+      eig_k = eig_k,
+      output = output,
+      include_B = include_B,
+      include_nn = include_nn,
+      normalize = normalize,
+      n_assembly_threads = n_assembly_threads,
+      verbose = verbose
+    )
+  )
+}
+
+validate_neighborhood <- function(
+  n,
+  n_neighbors,
+  ndim,
+  nn_method,
+  include_self,
+  n_threads
+) {
+  if (!is.null(n_neighbors)) {
+    n_neighbors <- check_whole_number(n_neighbors, "n_neighbors", min = 1)
+  }
+  n_threads <- check_whole_number(n_threads, "n_threads", min = 0)
+  include_self <- check_scalar_logical(include_self, "include_self")
+  neighbors <- resolve_neighbor_input(nn_method, n, include_self)
   nn_idx <- neighbors$nn_idx
   self_column <- as.integer(!include_self)
-  max_neighbors <- nrow(X) - self_column
+  max_neighbors <- n - self_column
   if (is.null(nn_idx)) {
     n_neighbors <- n_neighbors %||% min(15L, max_neighbors)
   } else {
@@ -150,19 +186,9 @@ validate_arguments <- function(
   list(
     n_neighbors = n_neighbors,
     nn_idx = nn_idx,
-    ndim = ndim,
-    spectral_dim = spectral_dim,
     nn_method = neighbors$nn_method,
-    eig_method = eig_method,
-    eig_k = eig_k,
-    output = output,
-    include_B = include_B,
-    include_nn = include_nn,
     include_self = include_self,
-    normalize = normalize,
-    n_threads = n_threads,
-    n_assembly_threads = n_assembly_threads,
-    verbose = verbose
+    n_threads = n_threads
   )
 }
 
