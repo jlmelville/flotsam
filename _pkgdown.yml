@@ -14,6 +14,7 @@ articles:
 - title: Notes
   contents:
   - articles/ltsa
+  - articles/orthogonal-ltsa
   - articles/spectral-blocks
   - articles/ltsa-normalization
   - articles/numerical-diagnostics
