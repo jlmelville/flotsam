@@ -34,5 +34,5 @@ Suggests:
 Config/testthat/edition: 3
 Config/Needs/coverage: covr, xml2
 Config/Needs/lint: lintr@3.4.0
-Config/Needs/website: pkgdown
+Config/Needs/website: pkgdown, jlmelville/snedata
 Config/roxygen2/version: 8.1.1

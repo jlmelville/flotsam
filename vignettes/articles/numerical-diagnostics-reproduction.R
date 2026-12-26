@@ -1,243 +1,206 @@
-# Reproduce the S-curve example in the numerical-diagnostics article.
+# Reproduce the Swiss roll and S-curve in "Diagnosing suspicious LTSA results".
+# With flotsam installed, get the data and plotting packages with
+# pak::pak(c("jlmelville/snedata", "jlmelville/vizier", "ragg")).
+# Use snedata >= 0.1.0 for the unrolled coordinates.
 #
-# The full route uses 10,000 generated samples and writes the two article
-# figures when FLOTSAM_NUMERICAL_DIAGNOSTICS_FIGURE_DIR is set. Set
-# FLOTSAM_NUMERICAL_DIAGNOSTICS_SMOKE=true for a reduced no-download smoke run;
-# the smoke route checks the recipe but deliberately does not write article
-# figures.
+# The full run takes several minutes and checks for the solver outcomes in
+# the article. These can vary across platforms. To save the figures as well,
+# run Sys.setenv(FLOTSAM_NUMERICAL_DIAGNOSTICS_FIGURE_DIR = "figures") first.
+# Set FLOTSAM_NUMERICAL_DIAGNOSTICS_SMOKE=true for small fits without figures.
 
+## ---- load-flotsam
 library(flotsam)
 
-if (!requireNamespace("snedata", quietly = TRUE)) {
-  stop(
-    "Install the article data helper with pak::pak('jlmelville/snedata').",
-    call. = FALSE
-  )
-}
+## ---- roll-size
+n_roll <- 20000
 
-data_seed <- 42L
-fit_seed <- 42L
-n_neighbors <- 15L
-smoke <- tolower(Sys.getenv(
-  "FLOTSAM_NUMERICAL_DIAGNOSTICS_SMOKE",
-  unset = "false"
-)) %in%
+## ---- curve-size
+n_curve <- 10000
+
+## ---- reproduction-settings
+smoke <- tolower(Sys.getenv("FLOTSAM_NUMERICAL_DIAGNOSTICS_SMOKE")) %in%
   c("1", "true", "yes")
-figure_directory <- Sys.getenv(
-  "FLOTSAM_NUMERICAL_DIAGNOSTICS_FIGURE_DIR",
-  unset = ""
-)
+figure_directory <- Sys.getenv("FLOTSAM_NUMERICAL_DIAGNOSTICS_FIGURE_DIR")
+if (smoke) {
+  n_roll <- 500
+  n_curve <- 2000
+}
 
-# snedata constructs x = sin(t), z = sign(t) * (cos(t) - 1), with
-# t in [-3 * pi / 2, 3 * pi / 2]. Recover t from the public coordinates so
-# the semantic check does not depend on an unexported generator value.
-latent_coordinates <- function(data) {
-  signed_t <- -sign(data$z)
-  cosine <- pmax(-1, pmin(1, 1 - abs(data$z)))
-  abs_t <- acos(cosine)
-  outside_principal_turn <- signed_t != 0 & sign(data$x) != signed_t
-  abs_t[outside_principal_turn] <-
-    2 * pi - abs_t[outside_principal_turn]
-  t <- signed_t * abs_t
+r_squared <- function(target, embedding) {
+  summary(lm(target ~ embedding))$r.squared
+}
 
+check_fit <- function(fit) {
   stopifnot(
-    max(abs(sin(t) - data$x)) < 1e-10,
-    max(abs(sign(t) * (cos(t) - 1) - data$z)) < 1e-10
-  )
-  cbind(t = t, height = data$y)
-}
-
-latent_r_squared <- function(embedding, latent) {
-  vapply(
-    seq_len(ncol(latent)),
-    function(column) {
-      summary(stats::lm(latent[, column] ~ embedding))$r.squared
-    },
-    numeric(1)
+    fit$eigen$status != "invalid",
+    fit$assembly$component_count == 1L,
+    fit$assembly$rank_deficient_count == 0L
   )
 }
 
-run_fit <- function(X, graph, eig_k, tol) {
-  set.seed(fit_seed)
+## ---- roll-fits
+set.seed(42)
+roll <- snedata::swiss_roll(n_roll)
+set.seed(42)
+inverse <- ltsa(
+  roll,
+  eig_method = "shift_invert",
+  spectral_dim = 3,
+  output = "result",
+  include_nn = TRUE
+)
+set.seed(42)
+ordinary <- ltsa(
+  roll,
+  nn_method = inverse$nn_idx,
+  eig_method = "rspectra",
+  ncv = 80,
+  output = "result"
+)
+round(abs(cor(ordinary$embedding, inverse$spectral_embedding)), 6)
+
+## ---- roll-checks
+roll_summary <- function(fit) {
+  check_fit(fit)
+  data.frame(
+    status = fit$eigen$status,
+    converged = fit$eigen$backend$nconv,
+    max_residual = max(fit$eigen$residuals),
+    height = r_squared(roll$z, fit$embedding)
+  )
+}
+results <- rbind(
+  ordinary = roll_summary(ordinary),
+  inverse = roll_summary(inverse)
+)
+print(results)
+agreement <- cancor(ordinary$embedding, inverse$embedding)$cor
+print(agreement)
+stopifnot(all(results$converged == 12), results["inverse", "height"] > 0.99)
+if (smoke) {
+  stopifnot(min(agreement) > 0.99)
+} else {
+  third <- inverse$spectral_embedding[, 3]
+  stopifnot(
+    all(results$status == "warning"),
+    results["ordinary", "max_residual"] < 1e-8,
+    results["ordinary", "height"] < 0.25,
+    abs(cor(ordinary$embedding[, 2], third)) > 0.99,
+    max(agreement) > 0.99,
+    min(agreement) < 0.01
+  )
+}
+
+## ---- curve-fits
+set.seed(42)
+sheet <- snedata::s_curve_hole(n_curve, as = "list")
+
+fit_sheet <- function(k, tol, graph = "nnd") {
+  set.seed(42)
   ltsa(
-    X,
-    n_neighbors = n_neighbors,
+    sheet$data,
     nn_method = graph,
     eig_method = "rspectra",
-    eig_k = eig_k,
-    output = "result",
-    include_nn = TRUE,
-    n_threads = 1L,
-    n_assembly_threads = 1L,
-    tol = tol
-  )
-}
-
-capture_fit <- function(X, graph, eig_k, tol) {
-  warnings <- character()
-  value <- withCallingHandlers(
-    tryCatch(
-      run_fit(X, graph, eig_k, tol),
-      error = function(condition) condition
-    ),
-    warning = function(condition) {
-      warnings <<- c(warnings, conditionMessage(condition))
-      invokeRestart("muffleWarning")
-    }
-  )
-  list(value = value, warnings = warnings)
-}
-
-fit_summary <- function(name, captured, latent, eig_k, tol) {
-  value <- captured$value
-  if (inherits(value, "error")) {
-    return(data.frame(
-      scenario = name,
-      outcome = "error",
-      eig_k = eig_k,
-      tol = tol,
-      status = NA_character_,
-      min_latent_r_squared = NA_real_,
-      components = NA_integer_,
-      rank_deficient_neighborhoods = NA_integer_,
-      detail = conditionMessage(value)
-    ))
-  }
-
-  data.frame(
-    scenario = name,
-    outcome = "result",
-    eig_k = eig_k,
+    eig_k = k,
     tol = tol,
-    status = value$eigen$status,
-    min_latent_r_squared = min(
-      latent_r_squared(value$embedding, latent)
-    ),
-    components = value$assembly$component_count,
-    rank_deficient_neighborhoods = value$assembly$rank_deficient_count,
-    detail = paste(value$eigen$messages, collapse = " | ")
+    output = "result",
+    include_nn = TRUE
   )
 }
 
-draw_embedding <- function(fit, colors, filename, title) {
-  dir.create(figure_directory, recursive = TRUE, showWarnings = FALSE)
-  grDevices::png(
-    file.path(figure_directory, filename),
-    width = 1200L,
-    height = 900L,
-    res = 120L,
-    type = "cairo-png",
-    bg = "white"
-  )
-  on.exit(grDevices::dev.off())
-  graphics::plot(
-    fit$embedding,
-    col = colors,
-    pch = 16,
-    cex = 0.45,
-    xlab = "LTSA 1",
-    ylab = "LTSA 2",
-    main = title
+narrow <- fit_sheet(6, 1e-6)
+strict <- tryCatch(fit_sheet(6, 1e-8, narrow$nn_idx), error = identity)
+wide <- fit_sheet(18, 1e-8, narrow$nn_idx)
+
+## ---- curve-checks
+sheet_summary <- function(fit) {
+  check_fit(fit)
+  scores <- apply(sheet$intrinsic, 2, r_squared, embedding = fit$embedding)
+  data.frame(
+    status = fit$eigen$status,
+    arc_length = scores[["t"]],
+    height = scores[["y"]],
+    minimum = min(scores)
   )
 }
-
-set.seed(data_seed)
-sample_count <- if (smoke) 2000L else 10000L
-s_curve <- snedata::s_curve_hole(n_samples = sample_count)
-X <- s_curve[c("x", "y", "z")]
-latent <- latent_coordinates(s_curve)
-
-narrow <- capture_fit(X, "nnd", eig_k = 6L, tol = 1e-6)
-if (inherits(narrow$value, "error")) {
-  stop(narrow$value)
-}
-graph <- narrow$value$nn_idx
-strict_narrow <- capture_fit(X, graph, eig_k = 6L, tol = 1e-8)
-strict_wide <- capture_fit(X, graph, eig_k = 18L, tol = 1e-8)
-
-summary_table <- rbind(
-  fit_summary("narrow", narrow, latent, eig_k = 6L, tol = 1e-6),
-  fit_summary(
-    "strict_narrow",
-    strict_narrow,
-    latent,
-    eig_k = 6L,
-    tol = 1e-8
-  ),
-  fit_summary(
-    "strict_wide",
-    strict_wide,
-    latent,
-    eig_k = 18L,
-    tol = 1e-8
-  )
-)
-print(summary_table, row.names = FALSE, digits = 7)
-
-successful <- Filter(
-  function(captured) !inherits(captured$value, "error"),
-  list(narrow, strict_narrow, strict_wide)
-)
-stopifnot(
-  all(vapply(
-    successful,
-    function(captured) captured$value$eigen$status != "invalid",
-    logical(1)
-  )),
-  all(vapply(
-    successful,
-    function(captured) captured$value$assembly$component_count == 1L,
-    logical(1)
-  )),
-  all(vapply(
-    successful,
-    function(captured) {
-      captured$value$assembly$rank_deficient_count == 0L
-    },
-    logical(1)
-  ))
-)
-
+results <- rbind(narrow = sheet_summary(narrow), wide = sheet_summary(wide))
+print(results, digits = 7)
 if (smoke) {
-  stopifnot(
-    length(successful) == 3L,
-    all(summary_table$min_latent_r_squared > 0.95)
-  )
-  message("Reduced smoke route passed; article figures were not written.")
+  stopifnot(all(results$minimum > 0.95), sheet_summary(strict)$minimum > 0.95)
+  message("Reduced smoke checks passed. No figures written.")
 } else {
-  narrow_score <- min(latent_r_squared(narrow$value$embedding, latent))
-  wide_score <- min(latent_r_squared(strict_wide$value$embedding, latent))
   stopifnot(
-    inherits(strict_narrow$value, "error"),
+    inherits(strict, "error"),
     grepl(
       "failed to converge enough LTSA candidate vectors",
-      conditionMessage(strict_narrow$value),
+      conditionMessage(strict),
       fixed = TRUE
     ),
-    narrow_score < 0.25,
-    wide_score > 0.99,
-    wide_score - narrow_score > 0.75
+    results["narrow", "minimum"] < 0.25,
+    results["wide", "minimum"] > 0.99,
+    diff(results$minimum) > 0.75
   )
+  message(conditionMessage(strict))
+  message("Swiss roll and S-curve checks passed.")
+}
 
-  if (nzchar(figure_directory)) {
-    draw_embedding(
-      narrow$value,
-      s_curve$color,
-      "s-curve-hole-eig-k-6.png",
-      "S-curve with hole, eig_k = 6"
-    )
-    draw_embedding(
-      strict_wide$value,
-      s_curve$color,
-      "s-curve-hole-eig-k-18-tol-1e-8.png",
-      "S-curve with hole, eig_k = 18, tol = 1e-8"
+# Each map has the same physical scale on both axes. Reflect the Swiss roll
+# vertically if needed so that the high end of the roll appears at the top.
+draw_maps <- function(maps, color, filename) {
+  ragg::agg_png(
+    file.path(figure_directory, filename),
+    width = 820 * length(maps),
+    height = 770,
+    res = 235
+  )
+  on.exit(dev.off())
+  par(mfrow = c(1, length(maps)), mar = c(0.4, 0.3, 2, 0.3))
+  for (label in names(maps)) {
+    vizier::embed_plot(
+      maps[[label]],
+      color,
+      title = label,
+      fixed_aspect = TRUE,
+      show_axes = FALSE,
+      num_colors = 256,
+      cex = 0.33,
+      pch = 16
     )
   }
-  message("Full S-curve semantic checks passed.")
+}
+
+height_up <- function(fit) {
+  xy <- fit$embedding
+  if (cor(xy[, 2], roll$z) < 0) {
+    xy[, 2] <- -xy[, 2]
+  }
+  xy
+}
+
+if (!smoke && nzchar(figure_directory)) {
+  dir.create(figure_directory, recursive = TRUE, showWarnings = FALSE)
+  draw_maps(
+    list(
+      "Ordinary iteration" = height_up(ordinary),
+      "Shift-invert" = height_up(inverse)
+    ),
+    roll$z,
+    "swiss-roll-shift-invert.png"
+  )
+  draw_maps(
+    list("6 candidates" = narrow$embedding),
+    sheet$meta$color,
+    "s-curve-hole-eig-k-6.png"
+  )
+  draw_maps(
+    list("18 candidates" = wide$embedding),
+    sheet$meta$color,
+    "s-curve-hole-eig-k-18-tol-1e-8.png"
+  )
 }
 
 versions <- vapply(
-  c("flotsam", "snedata", "rnndescent", "RSpectra"),
+  c("flotsam", "snedata", "vizier", "rnndescent", "RSpectra"),
   function(package) as.character(utils::packageVersion(package)),
   character(1)
 )
