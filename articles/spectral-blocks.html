@@ -63,7 +63,7 @@
       <h1>Exploring LTSA spectral blocks</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/jlmelville/flotsam/blob/v0.2.0/vignettes/articles/spectral-blocks.Rmd" class="external-link"><code>vignettes/articles/spectral-blocks.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/jlmelville/flotsam/blob/main/vignettes/articles/spectral-blocks.Rmd" class="external-link"><code>vignettes/articles/spectral-blocks.Rmd</code></a></small>
       <div class="d-none name"><code>spectral-blocks.Rmd</code></div>
     </div>
 
@@ -386,7 +386,7 @@ later, and <code>ggplot2</code>:</p>
 one-dimensional local model. The pose values are used only to color the
 plot.</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">coil</span> <span class="op">&lt;-</span> <span class="fu">snedata</span><span class="fu">::</span><span class="fu">download_coil20</span><span class="op">(</span>as <span class="op">=</span> <span class="st">"list"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">coil</span> <span class="op">&lt;-</span> <span class="fu">snedata</span><span class="fu">::</span><span class="fu"><a href="https://jlmelville.github.io/snedata/reference/download_coil20.html" class="external-link">download_coil20</a></span><span class="op">(</span>as <span class="op">=</span> <span class="st">"list"</span><span class="op">)</span></span>
 <span><span class="va">rows</span> <span class="op">&lt;-</span> <span class="va">coil</span><span class="op">$</span><span class="va">meta</span><span class="op">$</span><span class="va">object</span> <span class="op">==</span> <span class="fl">4L</span></span>
 <span><span class="va">X</span> <span class="op">&lt;-</span> <span class="va">coil</span><span class="op">$</span><span class="va">data</span><span class="op">[</span><span class="va">rows</span>, , drop <span class="op">=</span> <span class="cn">FALSE</span><span class="op">]</span></span>
 <span><span class="va">pose</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/integer.html" class="external-link">as.integer</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character</a></span><span class="op">(</span><span class="va">coil</span><span class="op">$</span><span class="va">meta</span><span class="op">$</span><span class="va">pose</span><span class="op">[</span><span class="va">rows</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span>

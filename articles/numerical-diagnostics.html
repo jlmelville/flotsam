@@ -63,54 +63,101 @@
       <h1>Diagnosing suspicious LTSA results</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/jlmelville/flotsam/blob/v0.2.0/vignettes/articles/numerical-diagnostics.Rmd" class="external-link"><code>vignettes/articles/numerical-diagnostics.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/jlmelville/flotsam/blob/main/vignettes/articles/numerical-diagnostics.Rmd" class="external-link"><code>vignettes/articles/numerical-diagnostics.Rmd</code></a></small>
       <div class="d-none name"><code>numerical-diagnostics.Rmd</code></div>
     </div>
 
     
     
-<p>When an LTSA map looks bent, collapsed, unstable, or unexpectedly
-different from another run, first determine which stage supplied the bad
-evidence. A neighbor graph can be disconnected, local neighborhoods can
-be rank deficient, the eigensolver can be inaccurate, or the requested
-dimensions can cut through a poorly separated low-frequency block. Those
-cases call for different fixes.</p>
-<p>This article gives a question-to-action path through the result
-object. See <a href="../reference/ltsa.html"><code>?ltsa</code></a> for
-the exhaustive argument contract, and see <a href="spectral-blocks.html">Exploring LTSA spectral blocks</a> for
-worked examples of interpreting extra modes.</p>
+<p>Here are two <a href="ltsa.html">LTSA</a> embeddings of the same
+20,000 points on a Swiss roll. We use the same neighborhoods of 15
+points (including the point itself) in both cases. The color tells you
+how high up the roll each point is, from purple at the bottom to yellow
+at the top.</p>
+<p><img src="figures/swiss-roll-shift-invert.png" class="r-plt" alt="Two scatterplots of the Swiss roll. Ordinary iteration bends the sheet into an arch. With shift-invert the sheet is rectangular, with purple along the bottom and yellow along the top." width="100%"></p>
+<p>In both cases RSpectra reported that all 12 requested eigenvectors
+had converged. Both fits gave a warning about a small gap between
+eigenvalues. So how did we end up with such different results?</p>
+<p>Once we set aside the constant eigenvector, we want the two
+eigenvectors with the smallest eigenvalues. Ordinary iteration missed a
+direction. Its first coordinate mixes the first two eigenvectors found
+by shift-invert. Its second coordinate matches the
+<strong>third</strong> almost perfectly, apart from a change of
+sign.</p>
+<p>The largest scaled residual on the left was only <span class="math inline">8.2 \times 10^{-11}</span>. The residual measures
+how well a vector satisfies the eigenvalue equation. It can’t tell us
+whether we skipped an eigenvector with a smaller eigenvalue.</p>
+<p>At the top of the arch, points from the bottom of the roll sit right
+next to points from the top. On the right we can read off the height
+almost exactly. Regressing height on the two embedding coordinates gives
+an R-squared of 0.097 on the left and over 0.9999 on the right.</p>
+<details><summary>
+Check the Swiss roll in R
+</summary><p>We keep three directions from shift-invert and reuse the same
+neighbors for ordinary iteration. We even give ordinary iteration a
+larger search space than usual (<code>ncv = 80</code> instead of 58).
+This can take several minutes and results vary by platform.</p>
+<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://jlmelville.github.io/flotsam/">flotsam</a></span><span class="op">)</span></span>
+<span><span class="va">n_roll</span> <span class="op">&lt;-</span> <span class="fl">20000</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
+<span><span class="va">roll</span> <span class="op">&lt;-</span> <span class="fu">snedata</span><span class="fu">::</span><span class="fu"><a href="https://jlmelville.github.io/snedata/reference/swiss_roll.html" class="external-link">swiss_roll</a></span><span class="op">(</span><span class="va">n_roll</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
+<span><span class="va">inverse</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/ltsa.html">ltsa</a></span><span class="op">(</span></span>
+<span>  <span class="va">roll</span>,</span>
+<span>  eig_method <span class="op">=</span> <span class="st">"shift_invert"</span>,</span>
+<span>  spectral_dim <span class="op">=</span> <span class="fl">3</span>,</span>
+<span>  output <span class="op">=</span> <span class="st">"result"</span>,</span>
+<span>  include_nn <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
+<span><span class="va">ordinary</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/ltsa.html">ltsa</a></span><span class="op">(</span></span>
+<span>  <span class="va">roll</span>,</span>
+<span>  nn_method <span class="op">=</span> <span class="va">inverse</span><span class="op">$</span><span class="va">nn_idx</span>,</span>
+<span>  eig_method <span class="op">=</span> <span class="st">"rspectra"</span>,</span>
+<span>  ncv <span class="op">=</span> <span class="fl">80</span>,</span>
+<span>  output <span class="op">=</span> <span class="st">"result"</span></span>
+<span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">ordinary</span><span class="op">$</span><span class="va">embedding</span>, <span class="va">inverse</span><span class="op">$</span><span class="va">spectral_embedding</span><span class="op">)</span><span class="op">)</span>, <span class="fl">6</span><span class="op">)</span></span></code></pre></div>
+<p>Read across the second row. In this run the largest absolute
+correlation was 0.999994, in <strong>column 3</strong>. To plot the
+maps, color the points by height (<code>roll$z</code>).</p>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">old</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/graphics/par.html" class="external-link">par</a></span><span class="op">(</span>mfrow <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu">vizier</span><span class="fu">::</span><span class="fu">embed_plot</span><span class="op">(</span><span class="va">ordinary</span><span class="op">$</span><span class="va">embedding</span>, <span class="va">roll</span><span class="op">$</span><span class="va">z</span>, fixed_aspect <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="fu">vizier</span><span class="fu">::</span><span class="fu">embed_plot</span><span class="op">(</span><span class="va">inverse</span><span class="op">$</span><span class="va">embedding</span>, <span class="va">roll</span><span class="op">$</span><span class="va">z</span>, fixed_aspect <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/par.html" class="external-link">par</a></span><span class="op">(</span><span class="va">old</span><span class="op">)</span></span></code></pre></div>
+</details><p><a href="numerical-diagnostics-reproduction.R" download="numerical-diagnostics-reproduction.R">Download the R
+script</a> to reproduce the figures and numerical checks for the Swiss
+roll and the S-curve below. Install the helpers with
+<code>pak::pak(c("jlmelville/snedata", "jlmelville/vizier", "ragg"))</code>.</p>
+<p>Usually we don’t know what the embedding should look like. How can we
+tell whether the eigensolver missed a direction? The most useful
+comparison is to <a href="#when-to-try-shift-invert">try a different
+solver on the same graph</a>. First check that the neighborhoods
+themselves make sense.</p>
 <div class="section level2">
 <h2 id="start-with-the-result-object">Start with the Result Object<a class="anchor" aria-label="anchor" href="#start-with-the-result-object"></a>
 </h2>
 <p>Request <code>output = "result"</code> and print the fit to see the
 component count, local rank problems and solver messages. If the solver
 returns too few candidates, the call stops. If it returns a result with
-<code>status = "invalid"</code>, use the coordinates for diagnosis only.
-This Swiss-roll example uses exact neighbors and saves the graph for
-later comparisons.</p>
-<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
+<code>eigen$status = "invalid"</code>, use the coordinates for diagnosis
+only. Let’s try a smaller Swiss roll with exact neighbors and save the
+graph.</p>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">20260825</span><span class="op">)</span></span>
-<span><span class="va">n</span> <span class="op">&lt;-</span> <span class="fl">1000</span></span>
-<span><span class="va">phi</span> <span class="op">&lt;-</span> <span class="fu">stats</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/stats/Uniform.html" class="external-link">runif</a></span><span class="op">(</span><span class="va">n</span>, min <span class="op">=</span> <span class="fl">1.5</span> <span class="op">*</span> <span class="va">pi</span>, max <span class="op">=</span> <span class="fl">4.5</span> <span class="op">*</span> <span class="va">pi</span><span class="op">)</span></span>
-<span><span class="va">swiss_roll</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  x <span class="op">=</span> <span class="va">phi</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/base/Trig.html" class="external-link">cos</a></span><span class="op">(</span><span class="va">phi</span><span class="op">)</span>,</span>
-<span>  y <span class="op">=</span> <span class="va">phi</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/base/Trig.html" class="external-link">sin</a></span><span class="op">(</span><span class="va">phi</span><span class="op">)</span>,</span>
-<span>  z <span class="op">=</span> <span class="fu">stats</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/stats/Uniform.html" class="external-link">runif</a></span><span class="op">(</span><span class="va">n</span>, max <span class="op">=</span> <span class="fl">10</span><span class="op">)</span></span>
-<span><span class="op">)</span></span>
+<span><span class="va">swiss_roll</span> <span class="op">&lt;-</span> <span class="fu">snedata</span><span class="fu">::</span><span class="fu"><a href="https://jlmelville.github.io/snedata/reference/swiss_roll.html" class="external-link">swiss_roll</a></span><span class="op">(</span><span class="fl">1000</span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">20260825</span><span class="op">)</span></span>
 <span><span class="va">diagnostic_fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/ltsa.html">ltsa</a></span><span class="op">(</span></span>
 <span>  <span class="va">swiss_roll</span>,</span>
-<span>  ndim <span class="op">=</span> <span class="fl">2</span>,</span>
-<span>  n_neighbors <span class="op">=</span> <span class="fl">15</span>,</span>
 <span>  nn_method <span class="op">=</span> <span class="st">"exact"</span>,</span>
 <span>  eig_method <span class="op">=</span> <span class="st">"rspectra"</span>,</span>
 <span>  eig_k <span class="op">=</span> <span class="fl">16</span>,</span>
 <span>  output <span class="op">=</span> <span class="st">"result"</span>,</span>
 <span>  include_nn <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  spectral_dim <span class="op">=</span> <span class="fl">4</span>,</span>
-<span>  n_threads <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>  n_assembly_threads <span class="op">=</span> <span class="fl">1</span></span>
+<span>  spectral_dim <span class="op">=</span> <span class="fl">4</span></span>
 <span><span class="op">)</span></span>
 <span><span class="va">diagnostic_fit</span></span>
 <span><span class="co">#&gt; LTSA embedding</span></span>
@@ -124,115 +171,80 @@ later comparisons.</p>
 <span><span class="co">#&gt; Weak Ritz boundary gap after the selected block: 1.235e-06 &lt; 1e-04.</span></span>
 <span><span class="co">#&gt;   Retained block (4 modes): warning</span></span>
 <span><span class="co">#&gt; Weak Ritz boundary gap after the retained block: 2.975e-05 &lt; 1e-04.</span></span></code></pre></div>
-<p>The displayed <code>ndim</code> prefix and the retained
-<code>spectral_dim</code> block have separate status, messages, and
-boundary gaps. Each gap depends on the first direction outside that
-block. If that direction is missing or its scaled residual exceeds
-<code>resid_tol</code>, the gap is <code>NA</code>. Check
-<code>scaled_spare_residual</code> to distinguish the two cases. The
-selected directions can still be accurate.</p>
-<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  scope <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"displayed"</span>, <span class="st">"retained"</span><span class="op">)</span>,</span>
-<span>  boundary_gap <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/formatc.html" class="external-link">formatC</a></span><span class="op">(</span></span>
-<span>    <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
-<span>      <span class="va">diagnostic_fit</span><span class="op">$</span><span class="va">eigen</span><span class="op">$</span><span class="va">diagnostics</span><span class="op">$</span><span class="va">scaled_boundary_gap</span>,</span>
-<span>      <span class="va">diagnostic_fit</span><span class="op">$</span><span class="va">eigen</span><span class="op">$</span><span class="va">spectral</span><span class="op">$</span><span class="va">diagnostics</span><span class="op">$</span><span class="va">scaled_boundary_gap</span></span>
-<span>    <span class="op">)</span>,</span>
-<span>    digits <span class="op">=</span> <span class="fl">4</span>,</span>
-<span>    format <span class="op">=</span> <span class="st">"e"</span></span>
-<span>  <span class="op">)</span>,</span>
-<span>  max_scaled_residual <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/formatc.html" class="external-link">formatC</a></span><span class="op">(</span></span>
-<span>    <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
-<span>      <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">diagnostic_fit</span><span class="op">$</span><span class="va">eigen</span><span class="op">$</span><span class="va">residuals</span><span class="op">)</span>,</span>
-<span>      <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">diagnostic_fit</span><span class="op">$</span><span class="va">eigen</span><span class="op">$</span><span class="va">spectral</span><span class="op">$</span><span class="va">residuals</span><span class="op">)</span></span>
-<span>    <span class="op">)</span>,</span>
-<span>    digits <span class="op">=</span> <span class="fl">4</span>,</span>
-<span>    format <span class="op">=</span> <span class="st">"e"</span></span>
-<span>  <span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span><span class="co">#&gt;       scope boundary_gap max_scaled_residual</span></span>
-<span><span class="co">#&gt; 1 displayed   1.2355e-06          2.6147e-15</span></span>
-<span><span class="co">#&gt; 2  retained   2.9753e-05          2.8178e-15</span></span></code></pre></div>
-<p>Here the selected scaled residuals are below the default diagnostic
-tolerance, the effective-neighborhood graph has one component, and every
-local basis has the requested rank. Both statuses instead point to weak
-Ritz boundary gaps. The gap compares directions the solver found. It
-tells us little about a direction it missed. If the map looks wrong,
-compare the fitted span with a dense or tighter solve on the same graph.
-If the spans agree, inspect the neighboring modes together, as we can do
-here with <code>spectral_dim = 4</code>.</p>
+<p>We’ve asked for two coordinates and kept four. The warnings tell us
+the gaps after the second and fourth eigenvalues are both small. How
+accurate are the eigenvectors we did find?</p>
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">displayed</span> <span class="op">&lt;-</span> <span class="va">diagnostic_fit</span><span class="op">$</span><span class="va">eigen</span></span>
+<span><span class="va">retained</span> <span class="op">&lt;-</span> <span class="va">displayed</span><span class="op">$</span><span class="va">spectral</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">displayed</span><span class="op">$</span><span class="va">residuals</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] 2.614719e-15</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">retained</span><span class="op">$</span><span class="va">residuals</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] 2.817818e-15</span></span></code></pre></div>
+<p>Both residuals are small. A gap compares directions the solver found.
+It tells us little about a direction it missed. If
+<code>displayed$diagnostics$scaled_boundary_gap</code> is
+<code>NA</code>, the solver either ran out of directions or the next one
+was inaccurate. Check
+<code>displayed$diagnostics$scaled_spare_residual</code> to see which
+happened.</p>
 </div>
 <div class="section level2">
-<h2 id="choose-the-next-action-from-the-signal">Choose the Next Action from the Signal<a class="anchor" aria-label="anchor" href="#choose-the-next-action-from-the-signal"></a>
+<h2 id="choose-the-next-action-from-the-signal">What to Try Next<a class="anchor" aria-label="anchor" href="#choose-the-next-action-from-the-signal"></a>
 </h2>
 <table class="table">
 <colgroup>
-<col width="33%">
-<col width="33%">
-<col width="33%">
+<col width="50%">
+<col width="50%">
 </colgroup>
 <thead><tr class="header">
-<th>Signal</th>
-<th>What it supports</th>
-<th>Next action</th>
+<th>What you see</th>
+<th>What to try</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
-<td>Too few converged vectors</td>
-<td>The solver could not supply the requested candidates</td>
-<td>Increase <code>maxitr</code> for RSpectra, try a wider
-<code>eig_k</code>, or use dense <code>"eig"</code> on small inputs</td>
-</tr>
-<tr class="even">
-<td><code>status = "invalid"</code></td>
-<td>The returned span failed an accuracy check</td>
-<td>Compare a tighter solve on the same graph or use dense
-<code>"eig"</code> on small inputs</td>
-</tr>
-<tr class="odd">
-<td>Unavailable gap or a large spare residual</td>
-<td>The next direction is missing or inaccurate</td>
-<td>Increase <code>eig_k</code> and check the boundary again</td>
-</tr>
-<tr class="even">
-<td>Weak displayed gap or
-<code>near_zero_block_truncated = TRUE</code>
-</td>
-<td>The requested prefix is not isolated from adjacent modes</td>
-<td>Keep <code>ndim</code> fixed, retain adjacent modes with
-<code>spectral_dim</code>, and interpret the span rather than individual
-coordinates</td>
-</tr>
-<tr class="odd">
 <td><code>assembly$component_count &gt; 1</code></td>
-<td>Effective neighborhoods form disconnected groups</td>
-<td>Increase or revise neighborhood construction, or analyze the
-components separately</td>
+<td>The graph is disconnected. Revise the neighborhoods or analyze the
+components separately.</td>
 </tr>
 <tr class="even">
 <td>Positive <code>rank_deficient_count</code>
 </td>
-<td>Some neighborhoods cannot support the requested local tangent
-rank</td>
-<td>Inspect repeated or degenerate observations and reconsider
-<code>n_neighbors</code> or <code>ndim</code>
-</td>
+<td>Check for repeated points and reconsider <code>n_neighbors</code> or
+<code>ndim</code>.</td>
 </tr>
 <tr class="odd">
-<td>Clean structural and solver diagnostics, but localized or collapsed
-coordinates</td>
-<td>The estimator or selected span may not match the intended
-structure</td>
-<td>Inspect support, compare ordinary and normalized LTSA on one fixed
-graph, and verify the scientific target</td>
+<td>Too few converged vectors</td>
+<td>Increase <code>maxitr</code> for RSpectra or try <a href="#when-to-try-shift-invert">shift-invert</a> if memory
+permits.</td>
+</tr>
+<tr class="even">
+<td><code>status = "invalid"</code></td>
+<td>The fit failed an accuracy check. Try a tighter solve on the same
+graph or dense <code>"eig"</code> on small inputs.</td>
+</tr>
+<tr class="odd">
+<td>Unexpected bend or collapse despite convergence</td>
+<td>Check for a missed eigenvector. Try <a href="#when-to-try-shift-invert">shift-invert</a> or a tighter solve on
+the same graph.</td>
+</tr>
+<tr class="even">
+<td>Unavailable gap or a large spare residual</td>
+<td>Increase <code>eig_k</code> to look for an accurate eigenvector just
+beyond the requested ones.</td>
+</tr>
+<tr class="odd">
+<td>Weak gap or <code>near_zero_block_truncated = TRUE</code>
+</td>
+<td>Keep <code>ndim</code> fixed and use <code>spectral_dim</code> to
+inspect adjacent modes together.</td>
+</tr>
+<tr class="even">
+<td>Solvers agree but the map still looks wrong</td>
+<td>Check for shortcuts in the graph and inspect <a href="spectral-blocks.html">which points dominate the map</a>.</td>
 </tr>
 </tbody>
 </table>
-<p>Connectedness does not prove that a graph is well coupled, and a
-small residual does not prove that a chosen boundary is meaningful. Use
-each field to rule in or out its own failure class rather than treating
-<code>status</code> as a single quality score.</p>
 <div class="section level3">
 <h3 id="keep-the-three-dimension-controls-distinct">Keep the Three Dimension Controls Distinct<a class="anchor" aria-label="anchor" href="#keep-the-three-dimension-controls-distinct"></a>
 </h3>
@@ -257,110 +269,83 @@ instead.</p>
 </div>
 </div>
 <div class="section level2">
-<h2 id="when-a-tighter-solve-also-needs-a-wider-candidate-span">When a Tighter Solve Also Needs a Wider Candidate Span<a class="anchor" aria-label="anchor" href="#when-a-tighter-solve-also-needs-a-wider-candidate-span"></a>
+<h2 id="when-a-tighter-solve-also-needs-a-wider-candidate-span">When a Tighter Solve Also Needs More Candidates<a class="anchor" aria-label="anchor" href="#when-a-tighter-solve-also-needs-a-wider-candidate-span"></a>
 </h2>
-<p>This S-curve-with-a-hole example exercises a different failure. It
-generates 10,000 points with <code>snedata</code>; removing the hole
-leaves 9,489 observations in this run. The first fit saves its
-15-neighbor graph. Reusing it lets us change the solver settings without
-changing any neighborhoods.</p>
-<p>In this run:</p>
+<p>What happens if we just tighten the tolerance? Here’s an S-curve with
+a hole in it. We started with 10,000 points and removed the ones inside
+the hole, leaving 9,489. We used the same 15 neighbors for all three
+fits.</p>
 <table class="table">
-<colgroup>
-<col width="30%">
-<col width="30%">
-<col width="40%">
-</colgroup>
 <thead><tr class="header">
-<th>Candidate request</th>
-<th>Outcome</th>
-<th align="right">Minimum latent-coordinate R-squared</th>
+<th align="right">Candidates (<code>eig_k</code>)</th>
+<th align="right">Tolerance (<code>tol</code>)</th>
+<th>What happened</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
-<td>
-<code>eig_k = 6</code>, <code>tol = 1e-6</code>
-</td>
-<td>Warning result with a bent two-dimensional span</td>
-<td align="right">0.046</td>
+<td align="right">6</td>
+<td align="right"><code>1e-6</code></td>
+<td>The sheet bent into an arch.</td>
 </tr>
 <tr class="even">
-<td>
-<code>eig_k = 6</code>, <code>tol = 1e-8</code>
-</td>
-<td>RSpectra fails with 0 of 6 candidates converged</td>
-<td align="right">—</td>
+<td align="right">6</td>
+<td align="right"><code>1e-8</code></td>
+<td>None of the six candidates converged.</td>
 </tr>
 <tr class="odd">
-<td>
-<code>eig_k = 18</code>, <code>tol = 1e-8</code>
-</td>
-<td>Warning result with the expected unrolled span</td>
-<td align="right">0.999999</td>
+<td align="right">18</td>
+<td align="right"><code>1e-8</code></td>
+<td>The sheet opened out and we could see the hole.</td>
 </tr>
 </tbody>
 </table>
-<p>To calculate R-squared, regress each original latent coordinate on
-the two embedding coordinates. This measures how well the embedding can
-recover that coordinate and is unchanged by sign flips, rotations, or
-rescaling. The wider strict result recovers the expected unrolled
-geometry; the hole is also visible in the generated figure. Its status
-remains <code>"warning"</code> because the displayed Ritz boundary is
-weak, so the example demonstrates successful geometric recovery without
-claiming that the two-mode boundary is strongly isolated.</p>
-<div class="float">
-<img src="figures/s-curve-hole-eig-k-6.png" alt="Scatterplot of the six-candidate embedding: points form a narrow V-shaped band, colored smoothly along its length. One latent direction is largely missed."><div class="figcaption">Scatterplot of the six-candidate embedding:
-points form a narrow V-shaped band, colored smoothly along its length.
-One latent direction is largely missed.</div>
-</div>
-<div class="float">
-<img src="figures/s-curve-hole-eig-k-18-tol-1e-8.png" alt="Scatterplot of the eighteen-candidate embedding: points fill a roughly rectangular sheet with a central vertical hole, colored smoothly across the sheet."><div class="figcaption">Scatterplot of the eighteen-candidate embedding:
-points fill a roughly rectangular sheet with a central vertical hole,
-colored smoothly across the sheet.</div>
-</div>
-<p>To try it yourself, install <code>snedata</code> with
-<code>pak::pak("jlmelville/snedata")</code>. Each neighborhood includes
-the observation itself and fourteen other points.</p>
-<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
-<span><span class="va">s_curve</span> <span class="op">&lt;-</span> <span class="fu">snedata</span><span class="fu">::</span><span class="fu">s_curve_hole</span><span class="op">(</span>n_samples <span class="op">=</span> <span class="fl">10000</span><span class="op">)</span></span>
-<span><span class="va">X</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">as.matrix</a></span><span class="op">(</span><span class="va">s_curve</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"x"</span>, <span class="st">"y"</span>, <span class="st">"z"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span></span>
+<p><img src="figures/s-curve-hole-eig-k-6.png" class="r-plt" alt="Six candidates. The S-curve forms an arch with no visible hole." width="50%"><img src="figures/s-curve-hole-eig-k-18-tol-1e-8.png" class="r-plt" alt="Eighteen candidates. The S-curve opens into a sheet with a hole in the middle." width="50%"></p>
+<p>This time the colors show distance along the curve. They change
+smoothly in both maps. The difference is how much of the sheet’s height
+we can recover. Regressing height on the two coordinates gave an
+R-squared of 0.046 on the left and 0.999999 on the right. Both fits
+still gave a weak gap warning.</p>
+<details><summary>
+Try the three S-curve fits
+</summary><p>With <code>snedata</code> 0.1.0 or later, <code>sheet$data</code>
+contains the three-dimensional observations and
+<code>sheet$intrinsic</code> gives the two coordinates of the flat
+sheet. We can check the result against the latter.</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://jlmelville.github.io/flotsam/">flotsam</a></span><span class="op">)</span></span>
+<span><span class="va">n_curve</span> <span class="op">&lt;-</span> <span class="fl">10000</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
+<span><span class="va">sheet</span> <span class="op">&lt;-</span> <span class="fu">snedata</span><span class="fu">::</span><span class="fu"><a href="https://jlmelville.github.io/snedata/reference/s_curve_hole.html" class="external-link">s_curve_hole</a></span><span class="op">(</span><span class="va">n_curve</span>, as <span class="op">=</span> <span class="st">"list"</span><span class="op">)</span></span>
 <span></span>
-<span><span class="va">fit_s_curve</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">eig_k</span>, <span class="va">tol</span>, <span class="va">nn_method</span> <span class="op">=</span> <span class="st">"nnd"</span><span class="op">)</span> <span class="op">{</span></span>
+<span><span class="va">fit_sheet</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">k</span>, <span class="va">tol</span>, <span class="va">graph</span> <span class="op">=</span> <span class="st">"nnd"</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
-<span>  <span class="fu">flotsam</span><span class="fu">::</span><span class="fu"><a href="../reference/ltsa.html">ltsa</a></span><span class="op">(</span></span>
-<span>    <span class="va">X</span>,</span>
-<span>    n_neighbors <span class="op">=</span> <span class="fl">15</span>,</span>
-<span>    nn_method <span class="op">=</span> <span class="va">nn_method</span>,</span>
+<span>  <span class="fu"><a href="../reference/ltsa.html">ltsa</a></span><span class="op">(</span></span>
+<span>    <span class="va">sheet</span><span class="op">$</span><span class="va">data</span>,</span>
+<span>    nn_method <span class="op">=</span> <span class="va">graph</span>,</span>
 <span>    eig_method <span class="op">=</span> <span class="st">"rspectra"</span>,</span>
-<span>    eig_k <span class="op">=</span> <span class="va">eig_k</span>,</span>
+<span>    eig_k <span class="op">=</span> <span class="va">k</span>,</span>
 <span>    tol <span class="op">=</span> <span class="va">tol</span>,</span>
 <span>    output <span class="op">=</span> <span class="st">"result"</span>,</span>
 <span>    include_nn <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span>  <span class="op">)</span></span>
 <span><span class="op">}</span></span>
-<span><span class="va">narrow</span> <span class="op">&lt;-</span> <span class="fu">fit_s_curve</span><span class="op">(</span>eig_k <span class="op">=</span> <span class="fl">6</span>, tol <span class="op">=</span> <span class="fl">1e-6</span><span class="op">)</span></span>
-<span><span class="va">strict_narrow</span> <span class="op">&lt;-</span> <span class="kw"><a href="https://rdrr.io/r/base/conditions.html" class="external-link">tryCatch</a></span><span class="op">(</span></span>
-<span>  <span class="fu">fit_s_curve</span><span class="op">(</span>eig_k <span class="op">=</span> <span class="fl">6</span>, tol <span class="op">=</span> <span class="fl">1e-8</span>, nn_method <span class="op">=</span> <span class="va">narrow</span><span class="op">$</span><span class="va">nn_idx</span><span class="op">)</span>,</span>
-<span>  error <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">e</span><span class="op">)</span> <span class="va">e</span></span>
-<span><span class="op">)</span></span>
-<span><span class="va">wide</span> <span class="op">&lt;-</span> <span class="fu">fit_s_curve</span><span class="op">(</span>eig_k <span class="op">=</span> <span class="fl">18</span>, tol <span class="op">=</span> <span class="fl">1e-8</span>, nn_method <span class="op">=</span> <span class="va">narrow</span><span class="op">$</span><span class="va">nn_idx</span><span class="op">)</span></span>
 <span></span>
-<span><span class="va">strict_narrow</span></span>
-<span><span class="va">narrow</span><span class="op">$</span><span class="va">eigen</span><span class="op">$</span><span class="va">status</span></span>
-<span><span class="va">wide</span><span class="op">$</span><span class="va">eigen</span><span class="op">$</span><span class="va">status</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">narrow</span><span class="op">$</span><span class="va">embedding</span>, col <span class="op">=</span> <span class="va">s_curve</span><span class="op">$</span><span class="va">color</span>, pch <span class="op">=</span> <span class="fl">16</span>, cex <span class="op">=</span> <span class="fl">0.45</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">wide</span><span class="op">$</span><span class="va">embedding</span>, col <span class="op">=</span> <span class="va">s_curve</span><span class="op">$</span><span class="va">color</span>, pch <span class="op">=</span> <span class="fl">16</span>, cex <span class="op">=</span> <span class="fl">0.45</span><span class="op">)</span></span></code></pre></div>
-<p>The exact solver outcome can vary with the software and platform. The
-example plots the coordinates; the reported R-squared values above also
-use the known latent coordinates of this generated surface.</p>
+<span><span class="va">narrow</span> <span class="op">&lt;-</span> <span class="fu">fit_sheet</span><span class="op">(</span><span class="fl">6</span>, <span class="fl">1e-6</span><span class="op">)</span></span>
+<span><span class="va">strict</span> <span class="op">&lt;-</span> <span class="kw"><a href="https://rdrr.io/r/base/conditions.html" class="external-link">tryCatch</a></span><span class="op">(</span><span class="fu">fit_sheet</span><span class="op">(</span><span class="fl">6</span>, <span class="fl">1e-8</span>, <span class="va">narrow</span><span class="op">$</span><span class="va">nn_idx</span><span class="op">)</span>, error <span class="op">=</span> <span class="va">identity</span><span class="op">)</span></span>
+<span><span class="va">wide</span> <span class="op">&lt;-</span> <span class="fu">fit_sheet</span><span class="op">(</span><span class="fl">18</span>, <span class="fl">1e-8</span>, <span class="va">narrow</span><span class="op">$</span><span class="va">nn_idx</span><span class="op">)</span></span></code></pre></div>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">strict</span></span>
+<span><span class="va">height</span> <span class="op">&lt;-</span> <span class="va">sheet</span><span class="op">$</span><span class="va">intrinsic</span><span class="op">[</span>, <span class="st">"y"</span><span class="op">]</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/lm.html" class="external-link">lm</a></span><span class="op">(</span><span class="va">height</span> <span class="op">~</span> <span class="va">narrow</span><span class="op">$</span><span class="va">embedding</span><span class="op">)</span><span class="op">)</span><span class="op">$</span><span class="va">r.squared</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/lm.html" class="external-link">lm</a></span><span class="op">(</span><span class="va">height</span> <span class="op">~</span> <span class="va">wide</span><span class="op">$</span><span class="va">embedding</span><span class="op">)</span><span class="op">)</span><span class="op">$</span><span class="va">r.squared</span></span></code></pre></div>
+</details>
 </div>
 <div class="section level2">
 <h2 id="tune-the-selected-backend-not-an-unspecified-route">Compare Solvers on the Same Graph<a class="anchor" aria-label="anchor" href="#tune-the-selected-backend-not-an-unspecified-route"></a>
 </h2>
 <p>If residuals or a convergence failure point to solver accuracy, you
 can try a tighter tolerance with RSpectra.</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">20260825</span><span class="op">)</span></span>
 <span><span class="va">strict_fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/ltsa.html">ltsa</a></span><span class="op">(</span></span>
 <span>  <span class="va">swiss_roll</span>,</span>
@@ -383,14 +368,23 @@ limit. Increasing <code>maxitr</code> can allow more vectors to
 converge, but even full convergence does not guarantee that the solver
 found the lowest modes. A wider request can help, as in the S-curve
 example.</p>
-<div class="section level3">
-<h3 id="when-to-try-shift-invert">When to Try Shift-Invert<a class="anchor" aria-label="anchor" href="#when-to-try-shift-invert"></a>
-</h3>
-<p>Use <code>eig_method = "shift_invert"</code> to target eigenvalues
-near zero with RSpectra. This can help if ordinary iteration stalls or
-misses a low mode. You can choose it on the first call. Here we reuse
-the saved neighborhoods so that only the solver changes.</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+</div>
+<div class="section level2">
+<h2 id="when-to-try-shift-invert">When to Try Shift-Invert<a class="anchor" aria-label="anchor" href="#when-to-try-shift-invert"></a>
+</h2>
+<p>Try <code>eig_method = "shift_invert"</code> if ordinary iteration
+stalls or if you suspect it missed a low eigenvector, even when the
+residuals are small. You can also choose it on the first call.
+<code>"auto"</code> never selects it.</p>
+<p>Shift-invert targets eigenvalues close to zero. It can be much faster
+when the lowest eigenvalues are tightly clustered. The catch is memory.
+Depending on how the neighborhoods connect, factoring a shifted copy of
+the alignment matrix can take much more memory than storing the matrix
+itself. If memory is tight, try a stricter tolerance first.</p>
+<p>Let’s go back to the 1,000-point Swiss roll. How similar are the two
+embeddings if we allow for a change of sign or a rotation of the
+axes?</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">20260825</span><span class="op">)</span></span>
 <span><span class="va">inverse_fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/ltsa.html">ltsa</a></span><span class="op">(</span></span>
 <span>  <span class="va">swiss_roll</span>,</span>
@@ -408,27 +402,26 @@ the saved neighborhoods so that only the solver changes.</p>
 <span><span class="op">)</span><span class="op">$</span><span class="va">cor</span></span>
 <span><span class="va">agreement</span></span>
 <span><span class="co">#&gt; [1] 1 1</span></span></code></pre></div>
-<p>Both canonical correlations are close to one, so the two fits agree
-on the plane even though the axes can change sign or rotate. The weak
-gap warning in <code>inverse_fit$eigen$messages</code> persists because
-the next mode is close in energy. Inspect the retained block before
-interpreting individual axes.</p>
-<p>Shift-invert can be much faster when the lowest eigenvalues are
-tightly clustered. It first factors the alignment operator with a small
-negative shift to avoid the known zero eigenvalue. Depending on how the
-neighborhoods connect, the factors can contain many more nonzero entries
-than the original matrix. The solve can then take longer or exhaust
-available memory, even when the alignment matrix itself fits
-comfortably.</p>
-<p>Choose shift-invert only if you can accept that cost.
-<code>"auto"</code> never selects it. If factorization fails or too few
-candidates converge, the call stops without retrying.</p>
-</div>
+<p>Look at the <strong>smaller</strong> canonical correlation. On the
+20,000-point roll the first was almost one and the second was close to
+zero. The fits agreed on one direction and almost completely disagreed
+on the other. As a check, ordinary iteration with
+<code>tol = 1e-10</code>, <code>maxitr = 3000</code> and the default
+<code>ncv</code> recovered the same plane as shift-invert on that
+graph.</p>
+<p>Here both are close to one. The two fits agree on the plane, even
+though the weak gap warning persists. If the map still looks wrong,
+check whether the neighborhoods connect points that should be far apart
+and inspect the <a href="spectral-blocks.html">neighboring
+eigenvectors</a>. A more accurate solve can’t recover a direction that
+LTSA itself leaves out.</p>
 <div class="section level3">
 <h3 id="solver-controls">Solver Controls<a class="anchor" aria-label="anchor" href="#solver-controls"></a>
 </h3>
 <p>Select the method explicitly to pass these controls through
-<code>...</code>.</p>
+<code>...</code>. See <a href="../reference/ltsa.html"><code>?ltsa</code></a> for the full list
+of arguments. If factorization fails or too few candidates converge, the
+call stops without retrying.</p>
 <ul>
 <li>
 <code>"rspectra"</code> and <code>"shift_invert"</code> accept
@@ -524,8 +517,8 @@ matrix. Serial settings are the reproducible default. If outer LTSA
 assembly and the linked linear algebra library both use multiple
 threads, they can oversubscribe the machine. For MKL, one possible shell
 configuration is:</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a><span class="bu">export</span> <span class="va">MKL_THREADING_LAYER</span><span class="op">=</span>GNU</span>
-<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a><span class="bu">export</span> <span class="va">MKL_NUM_THREADS</span><span class="op">=</span>1</span></code></pre></div>
+<div class="sourceCode" id="cb9"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="bu">export</span> <span class="va">MKL_THREADING_LAYER</span><span class="op">=</span>GNU</span>
+<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a><span class="bu">export</span> <span class="va">MKL_NUM_THREADS</span><span class="op">=</span>1</span></code></pre></div>
 <p>The scikit-learn LTSA implementation uses exact neighbor-search
 strategies and dense eigenanalysis or ARPACK. <code>flotsam</code> can
 instead use approximate neighbor descent and shifted RSpectra or

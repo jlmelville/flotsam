@@ -63,7 +63,7 @@
       <h1>Jacobi-Normalized LTSA</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/jlmelville/flotsam/blob/v0.2.0/vignettes/articles/ltsa-normalization.Rmd" class="external-link"><code>vignettes/articles/ltsa-normalization.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/jlmelville/flotsam/blob/main/vignettes/articles/ltsa-normalization.Rmd" class="external-link"><code>vignettes/articles/ltsa-normalization.Rmd</code></a></small>
       <div class="d-none name"><code>ltsa-normalization.Rmd</code></div>
     </div>
 
@@ -478,11 +478,11 @@ later:</p>
 <span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <p>First choose a dataset. For all 70,000 Fashion-MNIST images:</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">images</span> <span class="op">&lt;-</span> <span class="fu">snedata</span><span class="fu">::</span><span class="fu">download_fashion_mnist</span><span class="op">(</span>as <span class="op">=</span> <span class="st">"list"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">images</span> <span class="op">&lt;-</span> <span class="fu">snedata</span><span class="fu">::</span><span class="fu"><a href="https://jlmelville.github.io/snedata/reference/download_fashion_mnist.html" class="external-link">download_fashion_mnist</a></span><span class="op">(</span>as <span class="op">=</span> <span class="st">"list"</span><span class="op">)</span></span>
 <span><span class="va">labels</span> <span class="op">&lt;-</span> <span class="va">images</span><span class="op">$</span><span class="va">meta</span><span class="op">$</span><span class="va">description</span></span></code></pre></div>
 <p>For all 70,000 MNIST digits, replace those two lines with:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">images</span> <span class="op">&lt;-</span> <span class="fu">snedata</span><span class="fu">::</span><span class="fu">download_mnist</span><span class="op">(</span>as <span class="op">=</span> <span class="st">"list"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">images</span> <span class="op">&lt;-</span> <span class="fu">snedata</span><span class="fu">::</span><span class="fu"><a href="https://jlmelville.github.io/snedata/reference/download_mnist.html" class="external-link">download_mnist</a></span><span class="op">(</span>as <span class="op">=</span> <span class="st">"list"</span><span class="op">)</span></span>
 <span><span class="va">labels</span> <span class="op">&lt;-</span> <span class="va">images</span><span class="op">$</span><span class="va">meta</span><span class="op">$</span><span class="va">label</span></span></code></pre></div>
 <p>The rest of the code works with either dataset. Remove constant
 pixels and save the neighborhoods from standard LTSA with
